@@ -612,7 +612,7 @@ export async function upsertAndListRecentWhales(
   }>,
   tipHeight: number,
   priceUsd: number,
-  minNexa = 100_000_000
+  minNexa = 99_000_000
 ) {
   try {
     const client = await getClient();

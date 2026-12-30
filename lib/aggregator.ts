@@ -315,7 +315,7 @@ function buildFallbackWhaleAlerts(
   }));
 }
 
-const TRUE_WHALE_MIN_NEXA = 100_000_000;
+const TRUE_WHALE_MIN_NEXA = 99_000_000;
 
 function mapLiveWhales(rawWhales: RawOnChainWhale[], market: NexaMarketStats): WhaleAlert[] {
   return rawWhales.map((w) => {

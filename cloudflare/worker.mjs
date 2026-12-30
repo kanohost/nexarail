@@ -5,7 +5,7 @@ import { connect } from "cloudflare:sockets";
 const CACHE_KEY = "nexapulse:v5:global";
 const DEFAULT_TTL_MS = 300000;
 const DEFAULT_SPOT_USD = 0.000000314;
-const TRUE_WHALE_MIN_NEXA = 100000000;
+const TRUE_WHALE_MIN_NEXA = 99000000;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="8" fill="#111113"/><path d="M12.5 50V29.5C12.5 16.5 26 14 32.5 23L41 34.8C43.2 37.8 45.5 36.8 45.5 33.2V19" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><path d="M20.5 50V30.5C20.5 24.5 25 23.8 28 28L37 40.5C42.5 48.2 53 45.8 53 34.5V23.5" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><circle cx="53" cy="14.5" r="4.2" fill="#D9381E"/></svg>';
 const FAVICON_URI = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
