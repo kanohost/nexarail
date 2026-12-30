@@ -1,0 +1,198 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getBazaarRoute, recordBazaarCall } from "@/lib/db";
+import {
+  decodePaymentHeaderTxid,
+  verifyAndOptionallySettle,
+} from "@/lib/facilitator";
+import { encodeX402Header } from "@/lib/nexa402";
+import { validateWebhookUrl } from "@/lib/webhooks";
+
+export const dynamic = "force-dynamic";
+
+const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024; // 2 MB cap
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  const { slug } = await context.params;
+  const route = await getBazaarRoute(slug);
+
+  if (!route || route.status !== "active") {
+    return NextResponse.json(
+      {
+        error: "bazaar_route_not_found",
+        message: `No active NexaRail Bazaar route found for '/p/${slug}'. Discover routes at GET /api/v1/bazaar.`,
+      },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const base =
+    process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") ||
+    "https://nexarail.kanohost.uk";
+  const net =
+    process.env.NEXA_NETWORK?.trim().toLowerCase() === "testnet"
+      ? "testnet"
+      : "mainnet";
+  const reqSats = Math.max(100, Math.round(route.priceNexa * 100));
+
+  const x402Req = {
+    x402Version: 2,
+    resource: {
+      url: `${base}/p/${route.slug}`,
+      description: `${route.title} — ${route.description}`,
+      mimeType: "application/json",
+    },
+    accepts: [
+      {
+        scheme: "exact",
+        network: `nexa:${net}`,
+        asset: "NEXA",
+        amount: String(reqSats),
+        payTo: route.merchantAddress,
+        maxTimeoutSeconds: 300,
+        extra: {
+          decimals: 2,
+          amountNexa: String(route.priceNexa),
+          confirmationsRequired: 0,
+          sellerTitle: route.title,
+          bazaarSlug: route.slug,
+        },
+      },
+    ],
+  };
+
+  const buildSeller402 = (error = "payment_required", message?: string) =>
+    NextResponse.json(
+      {
+        x402Version: 2,
+        error,
+        message:
+          message ||
+          `Send at least ${route.priceNexa} NEXA directly to seller ${route.merchantAddress} and retry /p/${route.slug} with X-Payment-TxId or PAYMENT-SIGNATURE (0-conf accepted).`,
+        bazaar_slug: route.slug,
+        title: route.title,
+        recipient_address: route.merchantAddress,
+        amount_nexa: String(route.priceNexa),
+        accepts: x402Req.accepts,
+        resource: x402Req.resource,
+      },
+      {
+        status: 402,
+        headers: {
+          "Cache-Control": "no-store",
+          "PAYMENT-REQUIRED": encodeX402Header(x402Req),
+          "X-Payment-Protocol": "x402-nexa-0conf",
+          "X-Payment-Recipient": route.merchantAddress,
+          "X-Payment-Amount-Nexa": String(route.priceNexa),
+          "X-NexaRail-Proxy-Slug": route.slug,
+          "WWW-Authenticate": `Nexa402 realm="NexaRail-Bazaar:${route.slug}", chain="nexa", network="${net}", recipient="${route.merchantAddress}", amount="${route.priceNexa}", x402Version="2"`,
+        },
+      }
+    );
+
+  const rawCred =
+    req.headers.get("x-payment-txid")?.trim() ||
+    req.headers.get("payment-signature")?.trim() ||
+    req.headers.get("x-payment")?.trim() ||
+    "";
+
+  if (!rawCred) {
+    return buildSeller402();
+  }
+
+  const txid = decodePaymentHeaderTxid(rawCred) || rawCred;
+  const check = await verifyAndOptionallySettle({
+    txid,
+    payTo: route.merchantAddress,
+    minAmountSatoshis: reqSats,
+    consume: true,
+    resourceSlug: route.slug,
+  });
+
+  if (!check.valid) {
+    if (check.error === "already_settled") {
+      return NextResponse.json(
+        { error: "txid_already_used", message: check.reason, txid: check.txid },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (check.error === "invalid_txid_format") {
+      return NextResponse.json(
+        { error: check.error, message: check.reason },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    return buildSeller402(check.error || "payment_required", check.reason);
+  }
+
+  // Re-validate upstream URL (SSRF-safe) and forward query params
+  const urlCheck = validateWebhookUrl(route.targetUrl);
+  if (!urlCheck.ok) {
+    return NextResponse.json(
+      { error: "upstream_blocked", message: urlCheck.error },
+      { status: 502, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const upstreamUrl = new URL(urlCheck.url);
+  req.nextUrl.searchParams.forEach((v, k) => {
+    upstreamUrl.searchParams.set(k, v);
+  });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const upRes = await fetch(upstreamUrl.toString(), {
+      method: "GET",
+      signal: controller.signal,
+      headers: {
+        Accept: req.headers.get("accept") || "application/json, text/plain, */*",
+        "User-Agent": "NexaRail-BazaarProxy/1.0 (+https://nexarail.com)",
+      },
+    });
+    const buf = await upRes.arrayBuffer();
+    if (buf.byteLength > MAX_UPSTREAM_BYTES) {
+      return NextResponse.json(
+        { error: "upstream_too_large", message: "Upstream payload exceeded 2 MB proxy cap." },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    void recordBazaarCall(route.slug, check.paidNexa);
+
+    const payResp = encodeX402Header({
+      success: true,
+      x402Version: 2,
+      network: `nexa:${net}`,
+      transaction: check.txid,
+      payTo: route.merchantAddress,
+      mode: "bazaar_proxy_0conf",
+      bazaarSlug: route.slug,
+    });
+
+    return new NextResponse(buf, {
+      status: upRes.status,
+      headers: {
+        "Content-Type": upRes.headers.get("content-type") || "application/octet-stream",
+        "Cache-Control": "no-store",
+        "X-Payment-Verified": "true",
+        "X-Payment-TxId": check.txid,
+        "X-NexaRail-Proxy-Slug": route.slug,
+        "PAYMENT-RESPONSE": payResp,
+      },
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: "upstream_fetch_failed",
+        message: err instanceof Error ? err.message : "Failed to reach upstream API.",
+        payment_receipt: check,
+      },
+      { status: 502, headers: { "Cache-Control": "no-store" } }
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}

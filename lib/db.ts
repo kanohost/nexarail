@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
-import type { SessionPassRecord, WebhookSubscriptionRecord } from "./types";
+import type {
+  BazaarRouteRecord,
+  SessionPassRecord,
+  WebhookSubscriptionRecord,
+} from "./types";
 
 export interface UsedTxidRecord {
   txid: string;
@@ -114,6 +118,35 @@ async function initializeSchema(client: Client): Promise<void> {
         last_used_at TEXT
       )`,
       `CREATE INDEX IF NOT EXISTS idx_session_passes_expires ON session_passes (expires_at)`,
+      `CREATE TABLE IF NOT EXISTS facilitator_verifications (
+        txid TEXT NOT NULL,
+        txidem TEXT,
+        recipient_address TEXT NOT NULL,
+        paid_satoshis INTEGER NOT NULL,
+        paid_nexa REAL NOT NULL,
+        confirmations INTEGER NOT NULL DEFAULT 0,
+        verified_via TEXT NOT NULL,
+        resource_slug TEXT,
+        verified_at TEXT NOT NULL,
+        PRIMARY KEY (txid, recipient_address)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_fac_txidem ON facilitator_verifications (txidem, recipient_address)`,
+      `CREATE TABLE IF NOT EXISTS bazaar_routes (
+        slug TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        target_url TEXT NOT NULL,
+        http_method TEXT NOT NULL DEFAULT 'GET',
+        merchant_address TEXT NOT NULL,
+        price_nexa REAL NOT NULL,
+        category TEXT NOT NULL DEFAULT 'api',
+        listing_txid TEXT NOT NULL,
+        calls_count INTEGER NOT NULL DEFAULT 0,
+        total_nexa_earned REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active'
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_bazaar_status ON bazaar_routes (status, calls_count DESC)`,
     ],
     "write"
   );
@@ -382,4 +415,167 @@ export async function consumeSessionCredit(
   if (session.expiresAt <= nowIso) return { ok: false, reason: "expired" };
   return { ok: false, reason: "exhausted" };
 }
+
+export async function isFacilitatorTxSettled(
+  txid: string,
+  recipientAddress: string,
+  txidem?: string
+): Promise<boolean> {
+  const client = await getClient();
+  const normTx = txid.toLowerCase();
+  const normIdem = txidem?.toLowerCase() ?? normTx;
+  const normAddr = recipientAddress.toLowerCase();
+  const res = await client.execute({
+    sql: `SELECT txid FROM facilitator_verifications
+          WHERE recipient_address = ? AND (txid = ? OR txidem = ? OR txid = ?)
+          LIMIT 1`,
+    args: [normAddr, normTx, normTx, normIdem],
+  });
+  return res.rows.length > 0;
+}
+
+export async function recordFacilitatorSettlement(record: {
+  txid: string;
+  txidem?: string | null;
+  recipientAddress: string;
+  paidSatoshis: number;
+  paidNexa: number;
+  confirmations: number;
+  verifiedVia: string;
+  resourceSlug?: string | null;
+}): Promise<boolean> {
+  const client = await getClient();
+  try {
+    const res = await client.execute({
+      sql: `INSERT OR IGNORE INTO facilitator_verifications (
+        txid, txidem, recipient_address, paid_satoshis, paid_nexa,
+        confirmations, verified_via, resource_slug, verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        record.txid.toLowerCase(),
+        record.txidem ? record.txidem.toLowerCase() : null,
+        record.recipientAddress.toLowerCase(),
+        record.paidSatoshis,
+        record.paidNexa,
+        record.confirmations,
+        record.verifiedVia,
+        record.resourceSlug ?? null,
+        new Date().toISOString(),
+      ],
+    });
+    return (res.rowsAffected ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function createBazaarRoute(route: {
+  slug: string;
+  title: string;
+  description: string;
+  targetUrl: string;
+  httpMethod?: string;
+  merchantAddress: string;
+  priceNexa: number;
+  category?: string;
+  listingTxid: string;
+}): Promise<boolean> {
+  const client = await getClient();
+  try {
+    const res = await client.execute({
+      sql: `INSERT INTO bazaar_routes (
+        slug, title, description, target_url, http_method,
+        merchant_address, price_nexa, category, listing_txid, created_at, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+      args: [
+        route.slug.toLowerCase(),
+        route.title,
+        route.description,
+        route.targetUrl,
+        route.httpMethod || "GET",
+        route.merchantAddress.toLowerCase(),
+        route.priceNexa,
+        route.category || "api",
+        route.listingTxid.toLowerCase(),
+        new Date().toISOString(),
+      ],
+    });
+    return (res.rowsAffected ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function getBazaarRoute(slug: string): Promise<BazaarRouteRecord | null> {
+  const client = await getClient();
+  const res = await client.execute({
+    sql: `SELECT slug, title, description, target_url, http_method, merchant_address,
+                 price_nexa, category, listing_txid, calls_count, total_nexa_earned, created_at, status
+          FROM bazaar_routes WHERE slug = ? LIMIT 1`,
+    args: [slug.toLowerCase()],
+  });
+  const r = res.rows[0];
+  if (!r) return null;
+  return {
+    slug: String(r.slug),
+    title: String(r.title),
+    description: String(r.description),
+    targetUrl: String(r.target_url),
+    httpMethod: String(r.http_method || "GET"),
+    merchantAddress: String(r.merchant_address),
+    priceNexa: Number(r.price_nexa),
+    category: String(r.category || "api"),
+    listingTxid: String(r.listing_txid),
+    callsCount: Number(r.calls_count ?? 0),
+    totalNexaEarned: Number(r.total_nexa_earned ?? 0),
+    createdAt: String(r.created_at),
+    status: r.status === "paused" ? "paused" : "active",
+  };
+}
+
+export async function listBazaarRoutes(limit = 50): Promise<BazaarRouteRecord[]> {
+  try {
+    const client = await getClient();
+    const res = await client.execute({
+      sql: `SELECT slug, title, description, target_url, http_method, merchant_address,
+                   price_nexa, category, listing_txid, calls_count, total_nexa_earned, created_at, status
+            FROM bazaar_routes WHERE status = 'active'
+            ORDER BY calls_count DESC, created_at DESC LIMIT ?`,
+      args: [limit],
+    });
+    return res.rows.map((r) => ({
+      slug: String(r.slug),
+      title: String(r.title),
+      description: String(r.description),
+      targetUrl: String(r.target_url),
+      httpMethod: String(r.http_method || "GET"),
+      merchantAddress: String(r.merchant_address),
+      priceNexa: Number(r.price_nexa),
+      category: String(r.category || "api"),
+      listingTxid: String(r.listing_txid),
+      callsCount: Number(r.calls_count ?? 0),
+      totalNexaEarned: Number(r.total_nexa_earned ?? 0),
+      createdAt: String(r.created_at),
+      status: r.status === "paused" ? "paused" : "active",
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function recordBazaarCall(slug: string, paidNexa: number): Promise<void> {
+  try {
+    const client = await getClient();
+    await client.execute({
+      sql: `UPDATE bazaar_routes
+            SET calls_count = calls_count + 1,
+                total_nexa_earned = total_nexa_earned + ?
+            WHERE slug = ?`,
+      args: [paidNexa, slug.toLowerCase()],
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
 

@@ -13,9 +13,14 @@
 - `GET /api/v1/address/{cashaddr}` — Live Rostrum balance, UTXOs, token balances & tx history
 - `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI reader
 - `POST /api/v1/webhooks` — Register HTTPS whale/token alert webhook
+- `POST /api/v1/bazaar` — List any public HTTPS API/URL behind a seller-direct NEXA x402 paywall (`/p/{slug}`)
 - `POST /api/v1/sessions` — Mint Prepaid `X-NexaRail-Session` bearer pass (1 tx -> N calls, 30-day TTL)
 
-## Free Discovery & Telemetry Endpoints
+## Free Discovery, Facilitator & Telemetry Endpoints
+- `GET /api/v1/facilitator/supported` — Zero-fee Nexa x402 v2 Facilitator metadata
+- `POST /api/v1/facilitator/verify` — Free 0-conf Nexa payment verification for any `payTo` CashAddr
+- `POST /api/v1/facilitator/settle` — 0-conf settlement with per-merchant replay lock
+- `GET /api/v1/bazaar` — Discover all built-in + community `/p/{slug}` paid endpoints
 - `GET /api/v1/sessions` — Prepaid session pricing or free balance check (with `X-NexaRail-Session`)
 - `GET /api/public/stats` — Cached public snapshot & gateway stats
 - `GET /api/v1/webhooks` — Webhook schema & active count

@@ -219,6 +219,42 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: "list_nexarail_bazaar",
+    description:
+      "Free discovery of all NexaRail built-in paid endpoints AND community-listed /p/{slug} x402 paywall APIs via GET /api/v1/bazaar.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "verify_nexa_payment",
+    description:
+      "Zero-fee x402 v2 Facilitator check (POST /api/v1/facilitator/verify or /settle) verifying any 0-conf Nexa transaction to ANY merchant CashAddr via Rostrum.",
+    inputSchema: {
+      type: "object",
+      required: ["txid", "pay_to"],
+      properties: {
+        txid: {
+          type: "string",
+          description: "64-char hex Nexa txid/txidem or x402 v2 PAYMENT-SIGNATURE header.",
+        },
+        pay_to: {
+          type: "string",
+          description: "Merchant Nexa CashAddr (e.g. nexa:nqtsq5g5...).",
+        },
+        min_amount_nexa: {
+          type: "number",
+          description: "Minimum required amount in NEXA (default 100).",
+        },
+        settle: {
+          type: "boolean",
+          description: "If true, calls /facilitator/settle to atomically lock (txid, payTo) against replay.",
+        },
+      },
+    },
+  },
 ];
 
 function decodeB64Json(val) {
@@ -368,6 +404,25 @@ async function handleToolCall(name, args = {}) {
     const tok = (args.session_token || "").trim() || activeSessionToken;
     const headers = tok ? { "X-NexaRail-Session": tok } : {};
     return callGateway("/api/v1/sessions", { headers });
+  }
+
+  if (name === "list_nexarail_bazaar") {
+    return callGateway("/api/v1/bazaar");
+  }
+
+  if (name === "verify_nexa_payment") {
+    const txid = String(args.txid || "").trim();
+    const payTo = String(args.pay_to || "").trim();
+    if (!txid || !payTo) throw new Error("txid and pay_to are required");
+    const ep = args.settle ? "/api/v1/facilitator/settle" : "/api/v1/facilitator/verify";
+    return callGateway(ep, {
+      method: "POST",
+      body: {
+        txid,
+        payTo,
+        minAmountNexa: Number(args.min_amount_nexa) || 100,
+      },
+    });
   }
 
   throw new Error(`Unknown tool: ${name}`);

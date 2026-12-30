@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  decodePaymentHeaderTxid,
+  verifyAndOptionallySettle,
+} from "@/lib/facilitator";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: NextRequest) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { valid: false, isValid: false, error: "invalid_json", reason: "Body must be valid JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const rawTx =
+    (typeof body.txid === "string" && body.txid) ||
+    (typeof body.paymentHeader === "string" && body.paymentHeader) ||
+    (typeof body.paymentSignature === "string" && body.paymentSignature) ||
+    req.headers.get("payment-signature") ||
+    req.headers.get("x-payment-txid") ||
+    "";
+
+  const txid = decodePaymentHeaderTxid(rawTx) || rawTx.trim();
+  const payTo =
+    (typeof body.payTo === "string" && body.payTo) ||
+    (typeof body.recipient_address === "string" && body.recipient_address) ||
+    "";
+
+  const minSats =
+    Number.isFinite(Number(body.minAmountSatoshis)) && Number(body.minAmountSatoshis) > 0
+      ? Math.round(Number(body.minAmountSatoshis))
+      : Number.isFinite(Number(body.minAmountNexa)) && Number(body.minAmountNexa) > 0
+        ? Math.round(Number(body.minAmountNexa) * 100)
+        : 10_000;
+
+  const consume = body.consume === true;
+
+  const result = await verifyAndOptionallySettle({
+    txid,
+    payTo,
+    minAmountSatoshis: minSats,
+    consume,
+    resourceSlug: typeof body.resource === "string" ? body.resource.slice(0, 64) : null,
+  });
+
+  const status = result.valid
+    ? 200
+    : result.error === "already_settled"
+      ? 409
+      : result.error === "invalid_txid_format" || result.error === "invalid_pay_to"
+        ? 400
+        : result.error === "rostrum_unavailable"
+          ? 503
+          : 402;
+
+  return NextResponse.json(
+    { service: "NexaRail x402 Facilitator", x402Version: 2, ...result },
+    { status, headers: { "Cache-Control": "no-store" } }
+  );
+}

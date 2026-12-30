@@ -25,7 +25,7 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 
 > Leave `NEXARAIL_SESSION` blank to probe free telemetry, inspect x402 v2 invoices, or pay per call with a 64-char Nexa `txid`.
 
-## Included 9 MCP Tools
+## Included 11 MCP Tools
 
 | Tool | Endpoint | Settlement |
 |---|---|---|
@@ -38,6 +38,8 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 | `register_nexa_whale_webhook` | `POST /api/v1/webhooks` | `X-Payment-TxId` / `PAYMENT-SIGNATURE` / Session |
 | `create_nexarail_session` | `POST /api/v1/sessions` | 1 on-chain 0-conf tx -> multi-call prepaid pass |
 | `check_nexarail_session` | `GET /api/v1/sessions` | Free balance & expiry check |
+| `list_nexarail_bazaar` | `GET /api/v1/bazaar` | Free directory of built-in + `/p/{slug}` paywalls |
+| `verify_nexa_payment` | `POST /api/v1/facilitator/verify` | Zero-fee 0-conf verification for any `payTo` CashAddr |
 
 ## Prepaid Session Passes (`<20ms` per call)
 

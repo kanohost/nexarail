@@ -240,6 +240,22 @@ export interface SessionPassRecord {
   lastUsedAt?: string | null;
 }
 
+export interface BazaarRouteRecord {
+  slug: string;
+  title: string;
+  description: string;
+  targetUrl: string;
+  httpMethod: string;
+  merchantAddress: string;
+  priceNexa: number;
+  category: string;
+  listingTxid: string;
+  callsCount: number;
+  totalNexaEarned: number;
+  createdAt: string;
+  status: "active" | "paused";
+}
+
 export interface WebhookSubscriptionRecord {
   id: string;
   url: string;

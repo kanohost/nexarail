@@ -1,0 +1,206 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getNexaPulseSnapshot } from "@/lib/aggregator";
+import { createBazaarRoute, getBazaarRoute, listBazaarRoutes } from "@/lib/db";
+import { isValidNexaCashAddr } from "@/lib/facilitator";
+import {
+  buildPaymentInvoice,
+  buildX402V2PaymentResponse,
+  encodeX402Header,
+  getNexa402Config,
+  verifyNexa402Payment,
+} from "@/lib/nexa402";
+import { validateWebhookUrl } from "@/lib/webhooks";
+
+export const dynamic = "force-dynamic";
+
+const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+const RESERVED_SLUGS = new Set([
+  "api",
+  "admin",
+  "health",
+  "bazaar",
+  "facilitator",
+  "sessions",
+  "webhooks",
+  "pulse",
+  "data",
+  "arbitrage",
+]);
+
+export async function GET() {
+  const [snapshot, routes] = await Promise.all([
+    getNexaPulseSnapshot(),
+    listBazaarRoutes(50),
+  ]);
+  const config = getNexa402Config(snapshot.market.priceUsd);
+  const inv = buildPaymentInvoice(config);
+  const base =
+    process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") ||
+    "https://nexarail.kanohost.uk";
+
+  return NextResponse.json(
+    {
+      service: "NexaRail x402 Bazaar",
+      x402Version: 2,
+      description:
+        "Permissionless AI-agent API & paywall directory on Nexa Layer-1. Sellers receive 100% of on-chain NEXA directly to their own CashAddr (0% custody, 0% facilitator fee).",
+      listing_fee_nexa: Number(inv.amount_nexa),
+      listing_endpoint: "POST /api/v1/bazaar",
+      built_in_endpoints: [
+        { path: "/api/v1/data", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Full global Nexa snapshot" },
+        { path: "/api/v1/pulse", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Compact USD/BTC & chain pulse" },
+        { path: "/api/v1/mempool", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Mempool sniper & block throughput" },
+        { path: "/api/v1/tokens", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Native OP_GROUP & NFT scanner" },
+        { path: "/api/v1/arbitrage", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Multi-exchange NEXA/USDT arbitrage spreads" },
+        { path: "/api/v1/address/{cashaddr}", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Live Rostrum balance, UTXOs & history" },
+        { path: "/api/v1/extract?url=https://...", method: "GET", price_nexa: Number(inv.amount_nexa), description: "SSRF-safe Web-to-Markdown AI reader" },
+        { path: "/api/v1/webhooks", method: "POST", price_nexa: Number(inv.amount_nexa), description: "HTTPS whale/token alert webhook" },
+        { path: "/api/v1/sessions", method: "POST", price_nexa: Number(inv.amount_nexa), description: "Prepaid X-NexaRail-Session bearer pass" },
+      ],
+      community_routes_count: routes.length,
+      community_routes: routes.map((r) => ({
+        slug: r.slug,
+        title: r.title,
+        description: r.description,
+        category: r.category,
+        method: r.httpMethod,
+        proxy_url: `${base}/p/${r.slug}`,
+        merchant_address: r.merchantAddress,
+        price_nexa: r.priceNexa,
+        calls_count: r.callsCount,
+        total_nexa_earned: r.totalNexaEarned,
+        created_at: r.createdAt,
+      })),
+    },
+    { status: 200, headers: { "Cache-Control": "no-store" } }
+  );
+}
+
+export async function POST(req: NextRequest) {
+  const snapshot = await getNexaPulseSnapshot();
+  const config = getNexa402Config(snapshot.market.priceUsd);
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_json", message: "Request body must be valid JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const slug = String(body.slug ?? "").trim().toLowerCase();
+  if (!SLUG_REGEX.test(slug) || RESERVED_SLUGS.has(slug)) {
+    return NextResponse.json(
+      {
+        error: "invalid_slug",
+        message:
+          "slug must be 3–40 lowercase letters, numbers, or hyphens (e.g. 'lagos-weather').",
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const existing = await getBazaarRoute(slug);
+  if (existing) {
+    return NextResponse.json(
+      { error: "slug_taken", message: `Slug '${slug}' is already listed in NexaRail Bazaar.` },
+      { status: 409, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const targetCheck = validateWebhookUrl(String(body.target_url ?? ""));
+  if (!targetCheck.ok) {
+    return NextResponse.json(
+      { error: "invalid_target_url", message: targetCheck.error },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const merchantAddr = String(body.merchant_address ?? "").trim().toLowerCase();
+  if (!isValidNexaCashAddr(merchantAddr)) {
+    return NextResponse.json(
+      {
+        error: "invalid_merchant_address",
+        message: "Provide a valid Nexa CashAddr where buyers will send NEXA directly.",
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const priceNexa = Number(body.price_nexa);
+  if (!Number.isFinite(priceNexa) || priceNexa < 10 || priceNexa > 100_000_000) {
+    return NextResponse.json(
+      {
+        error: "invalid_price_nexa",
+        message: "price_nexa must be between 10 and 100,000,000 NEXA.",
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const title = String(body.title ?? "").trim().slice(0, 80) || slug;
+  const description =
+    String(body.description ?? "").trim().slice(0, 240) ||
+    "Pay-per-call x402 endpoint powered by NexaRail.";
+  const category = String(body.category ?? "api").trim().toLowerCase().slice(0, 24) || "api";
+
+  // Verify anti-spam listing fee (100 NEXA or prepaid session credit)
+  const verification = await verifyNexa402Payment(req, "/api/v1/bazaar", {
+    spotPriceUsd: snapshot.market.priceUsd,
+  });
+  if (!verification.ok) {
+    return verification.response;
+  }
+
+  const created = await createBazaarRoute({
+    slug,
+    title,
+    description,
+    targetUrl: targetCheck.url,
+    httpMethod: "GET",
+    merchantAddress: merchantAddr,
+    priceNexa: Number(priceNexa.toFixed(2)),
+    category,
+    listingTxid: verification.receipt.txid,
+  });
+
+  if (!created) {
+    return NextResponse.json(
+      { error: "slug_taken", message: `Slug '${slug}' was concurrently claimed.` },
+      { status: 409, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const base =
+    process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") ||
+    "https://nexarail.kanohost.uk";
+
+  return NextResponse.json(
+    {
+      status: "ok",
+      service: "NexaRail x402 Bazaar",
+      route: {
+        slug,
+        title,
+        description,
+        category,
+        proxy_url: `${base}/p/${slug}`,
+        merchant_address: merchantAddr,
+        price_nexa: Number(priceNexa.toFixed(2)),
+        seller_revenue_share: "100% direct on-chain",
+      },
+      payment_receipt: verification.receipt,
+    },
+    {
+      status: 201,
+      headers: {
+        "Cache-Control": "no-store",
+        "PAYMENT-RESPONSE": encodeX402Header(
+          buildX402V2PaymentResponse(verification.receipt, config.network)
+        ),
+      },
+    }
+  );
+}
