@@ -5,7 +5,7 @@ import {
   verifyAndOptionallySettle,
 } from "@/lib/facilitator";
 import { encodeX402Header } from "@/lib/nexa402";
-import { validateWebhookUrl } from "@/lib/webhooks";
+import { readCappedBytes, safeFetch, validateWebhookUrl } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,16 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
-  const { slug } = await context.params;
+  const { slug: rawSlugParam } = await context.params;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(rawSlugParam || "").trim().toLowerCase();
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_encoding", message: "Malformed URL encoding in Bazaar slug." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   const route = await getBazaarRoute(slug);
 
   if (!route || route.status !== "active") {
@@ -109,6 +118,7 @@ export async function GET(
     minAmountSatoshis: reqSats,
     consume: true,
     resourceSlug: route.slug,
+    settlementScope: route.slug,
   });
 
   if (!check.valid) {
@@ -127,7 +137,7 @@ export async function GET(
     return buildSeller402(check.error || "payment_required", check.reason);
   }
 
-  // Re-validate upstream URL (SSRF-safe) and forward query params
+  // Re-validate upstream URL (SSRF-safe) and forward non-pinned query params
   const urlCheck = validateWebhookUrl(route.targetUrl);
   if (!urlCheck.ok) {
     return NextResponse.json(
@@ -138,26 +148,38 @@ export async function GET(
 
   const upstreamUrl = new URL(urlCheck.url);
   req.nextUrl.searchParams.forEach((v, k) => {
-    upstreamUrl.searchParams.set(k, v);
+    if (!upstreamUrl.searchParams.has(k)) {
+      upstreamUrl.searchParams.set(k, v);
+    }
   });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
-    const upRes = await fetch(upstreamUrl.toString(), {
-      method: "GET",
-      signal: controller.signal,
-      headers: {
-        Accept: req.headers.get("accept") || "application/json, text/plain, */*",
-        "User-Agent": "NexaRail-BazaarProxy/1.0 (+https://nexarail.com)",
+    const { res: upRes } = await safeFetch(
+      upstreamUrl.toString(),
+      {
+        method: "GET",
+        signal: controller.signal,
+        headers: {
+          Accept: req.headers.get("accept") || "application/json, text/plain, */*",
+          "User-Agent": "NexaRail-BazaarProxy/1.0 (+https://nexarail.com)",
+        },
       },
-    });
-    const buf = await upRes.arrayBuffer();
-    if (buf.byteLength > MAX_UPSTREAM_BYTES) {
-      return NextResponse.json(
-        { error: "upstream_too_large", message: "Upstream payload exceeded 2 MB proxy cap." },
-        { status: 502, headers: { "Cache-Control": "no-store" } }
-      );
+      3
+    );
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await readCappedBytes(upRes, MAX_UPSTREAM_BYTES);
+    } catch (capErr) {
+      if (capErr instanceof Error && capErr.message === "UPSTREAM_TOO_LARGE") {
+        return NextResponse.json(
+          { error: "upstream_too_large", message: "Upstream payload exceeded 2 MB proxy cap." },
+          { status: 502, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      throw capErr;
     }
 
     void recordBazaarCall(route.slug, check.paidNexa);
@@ -172,10 +194,14 @@ export async function GET(
       bazaarSlug: route.slug,
     });
 
-    return new NextResponse(buf, {
+    return new NextResponse(Buffer.from(bytes), {
       status: upRes.status,
       headers: {
         "Content-Type": upRes.headers.get("content-type") || "application/octet-stream",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-store",
         "X-Payment-Verified": "true",
         "X-Payment-TxId": check.txid,

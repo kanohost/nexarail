@@ -1,5 +1,5 @@
 import type { WebExtractResult } from "./types";
-import { validateWebhookUrl } from "./webhooks";
+import { readCappedBytes, safeFetch, validateWebhookUrl } from "./webhooks";
 
 const MAX_HTML_BYTES = 512_000;
 const MAX_MARKDOWN_CHARS = 16_000;
@@ -36,10 +36,6 @@ export function validateExtractUrl(
       error: baseCheck.error.replace("Webhook URL", "Target URL"),
     };
   }
-  const host = new URL(baseCheck.url).hostname.toLowerCase();
-  if (host.includes(":")) {
-    return { ok: false, error: "Raw IPv6 addresses are not permitted." };
-  }
   return baseCheck;
 }
 
@@ -52,30 +48,34 @@ export async function extractWebToMarkdown(
     throw new Error(check.error);
   }
 
-  const res = await fetch(check.url, {
-    method: "GET",
-    redirect: "follow",
-    headers: {
-      Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-      "User-Agent": "NexaRail-AIReader/3.0 (+https://nexarail.kanohost.uk)",
+  const { res, finalUrl } = await safeFetch(
+    check.url,
+    {
+      method: "GET",
+      headers: {
+        Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+        "User-Agent": "NexaRail-AIReader/3.0 (+https://nexarail.kanohost.uk)",
+      },
+      signal: AbortSignal.timeout(7000),
+      cache: "no-store",
     },
-    signal: AbortSignal.timeout(7000),
-    cache: "no-store",
-  });
+    3
+  );
 
   if (!res.ok) {
     throw new Error(`Upstream target returned HTTP ${res.status}`);
   }
 
-  const finalUrl = res.url || check.url;
-  const finalCheck = validateExtractUrl(finalUrl);
-  if (!finalCheck.ok) {
-    throw new Error("Redirected to a disallowed host.");
+  let html: string;
+  try {
+    const bytes = await readCappedBytes(res, MAX_HTML_BYTES);
+    html = new TextDecoder().decode(bytes);
+  } catch (err) {
+    if (err instanceof Error && err.message === "UPSTREAM_TOO_LARGE") {
+      throw new Error("Target page exceeded 512 KB extraction limit.");
+    }
+    throw err;
   }
-
-  const rawBody = await res.text();
-  const html =
-    rawBody.length > MAX_HTML_BYTES ? rawBody.slice(0, MAX_HTML_BYTES) : rawBody;
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleMatch ? stripTags(titleMatch[1]) : new URL(finalUrl).hostname;

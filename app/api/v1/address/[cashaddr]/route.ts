@@ -13,7 +13,15 @@ export async function GET(
   context: { params: Promise<{ cashaddr: string }> }
 ): Promise<NextResponse> {
   const { cashaddr } = await context.params;
-  const decoded = decodeURIComponent(cashaddr || "").trim();
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(cashaddr || "").trim();
+  } catch {
+    return NextResponse.json(
+      { error: "invalid_encoding", message: "Malformed URL encoding in address path." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 
   if (!decoded || !Address.isValid(decoded)) {
     return NextResponse.json(
@@ -26,19 +34,18 @@ export async function GET(
     );
   }
 
+  const snapshot = await getNexaPulseSnapshot();
   const verification = await verifyNexa402Payment(
     req,
-    `/api/v1/address/${decoded}`
+    `/api/v1/address/${decoded}`,
+    { spotPriceUsd: snapshot.market.priceUsd }
   );
   if (!verification.ok) {
     return verification.response;
   }
 
   try {
-    const [intel, snapshot] = await Promise.all([
-      fetchRostrumAddressIntel(decoded, 7000),
-      getNexaPulseSnapshot(),
-    ]);
+    const intel = await fetchRostrumAddressIntel(decoded, 7000);
 
     const confirmedNexa = Number((intel.balance.confirmed / 100).toFixed(2));
     const unconfirmedNexa = Number((intel.balance.unconfirmed / 100).toFixed(2));

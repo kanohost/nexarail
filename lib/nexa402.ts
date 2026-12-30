@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Address, ScriptFactory, Transaction, UnitUtils } from "libnexa-ts";
+import { getNexaPulseSnapshot } from "./aggregator";
 import { consumeSessionCredit, isTxidUsed, recordUsedTxid } from "./db";
 import {
   fetchRostrumRawTransaction,
@@ -173,7 +174,7 @@ export function extractPaymentSignature(req: NextRequest): {
     ? "payment-signature"
     : "x-payment";
 
-  if (!sigHeader) return {};
+  if (!sigHeader || sigHeader.length > 4096) return {};
 
   // Accept raw 64-hex txid/txidem or nr_sess_ token directly
   if (sigHeader.startsWith("nr_sess_")) {
@@ -417,6 +418,7 @@ function inspectRawTxWithLibnexa(
     let paidSatoshis = 0n;
 
     for (const output of tx.outputs) {
+      if (output.groupData) continue;
       const scriptHex = output.scriptPubKey.toHex().toLowerCase();
       const outputAddr = output.address?.toLowerCase() ?? "";
 
@@ -451,7 +453,7 @@ function inspectVerboseVouts(
 
   for (const vout of verboseTx.vout ?? []) {
     const spk = vout.scriptPubKey;
-    if (!spk) continue;
+    if (!spk || spk.group || spk.token_id_hex) continue;
 
     const hexMatches =
       targets.expectedScriptHex !== null &&
@@ -857,12 +859,15 @@ export function withNexa402(
   return async function nexa402RouteHandler(
     req: NextRequest
   ): Promise<NextResponse> {
-    const verification = await verifyNexa402Payment(req, endpointPath);
+    const snapshot = await getNexaPulseSnapshot();
+    const verification = await verifyNexa402Payment(req, endpointPath, {
+      spotPriceUsd: snapshot.market.priceUsd,
+    });
     if (!verification.ok) {
       return verification.response;
     }
     const response = await handler(req, verification.receipt);
-    const config = getNexa402Config();
+    const config = getNexa402Config(snapshot.market.priceUsd, endpointPath);
     response.headers.set(
       "PAYMENT-RESPONSE",
       encodeX402Header(buildX402V2PaymentResponse(verification.receipt, config.network))

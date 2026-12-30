@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * NexaRail Model Context Protocol (MCP) Server v1.0.0 (stdio JSON-RPC 2.0)
- * Zero-dependency Node >= 18 ESM server exposing 9 x402 v2 & Nexa L1 tools:
+ * Zero-dependency Node >= 18 ESM server exposing 11 x402 v2 & Nexa L1 tools:
  *   1. get_nexa_public_stats
  *   2. get_nexa_402_invoice
  *   3. get_nexa_arbitrage
@@ -11,6 +11,8 @@
  *   7. register_nexa_whale_webhook
  *   8. create_nexarail_session
  *   9. check_nexarail_session
+ *  10. list_nexarail_bazaar
+ *  11. verify_nexa_payment
  *
  * Environment variables:
  *   NEXARAIL_URL     - Gateway base URL (default https://nexarail.kanohost.uk)
@@ -288,6 +290,8 @@ function buildAuthHeaders({ txid, session_token, use_x402_v2_header } = {}) {
   return headers;
 }
 
+const SAFE_ENDPOINT_RE = /^\/(api\/|p\/)[a-zA-Z0-9/_?=&.:%-]*$/;
+
 async function callGateway(path, { method = "GET", headers = {}, body } = {}) {
   const finalHeaders = {
     Accept: "application/json",
@@ -301,6 +305,7 @@ async function callGateway(path, { method = "GET", headers = {}, body } = {}) {
     method,
     headers: finalHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
   });
   const text = await res.text();
   let json;
@@ -331,7 +336,7 @@ async function handleToolCall(name, args = {}) {
 
   if (name === "get_nexa_402_invoice") {
     const ep =
-      typeof args.endpoint === "string" && args.endpoint.startsWith("/")
+      typeof args.endpoint === "string" && SAFE_ENDPOINT_RE.test(args.endpoint)
         ? args.endpoint
         : "/api/v1/data";
     const method = ep === "/api/v1/sessions" || ep === "/api/v1/webhooks" ? "POST" : "GET";
@@ -362,7 +367,7 @@ async function handleToolCall(name, args = {}) {
 
   if (name === "fetch_paid_endpoint") {
     const ep =
-      typeof args.endpoint === "string" && args.endpoint.startsWith("/")
+      typeof args.endpoint === "string" && SAFE_ENDPOINT_RE.test(args.endpoint)
         ? args.endpoint
         : "/api/v1/data";
     return callGateway(ep, {

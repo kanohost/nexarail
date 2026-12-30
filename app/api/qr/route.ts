@@ -33,6 +33,9 @@ export async function GET(req: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
       "Cache-Control": "public, max-age=3600",
     },
   });

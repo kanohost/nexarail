@@ -75,6 +75,7 @@ export interface FacilitatorVerifyInput {
   minAmountSatoshis: number;
   consume?: boolean;
   resourceSlug?: string | null;
+  settlementScope?: string | null;
 }
 
 export interface FacilitatorVerifyOutput {
@@ -105,6 +106,9 @@ export async function verifyAndOptionallySettle(
   const txidNorm = input.txid.trim().toLowerCase();
   const payToCanon = input.payTo.trim().toLowerCase();
   const payToBare = bareAddr(payToCanon);
+  const dbRecipientKey = input.settlementScope
+    ? `bazaar:${input.settlementScope}:${payToCanon}`
+    : payToCanon;
   const reqSats = Math.max(100, Math.round(input.minAmountSatoshis));
   const reqNexa = Number((reqSats / 100).toFixed(2));
   const nowIso = new Date().toISOString();
@@ -142,7 +146,7 @@ export async function verifyAndOptionallySettle(
     return fail("invalid_pay_to", "payTo must be a valid Nexa CashAddr (e.g. nexa:nqtsq5g5...).");
   }
 
-  const preSettled = await isFacilitatorTxSettled(txidNorm, payToCanon);
+  const preSettled = await isFacilitatorTxSettled(txidNorm, dbRecipientKey);
   if (preSettled && input.consume) {
     return fail(
       "already_settled",
@@ -200,6 +204,7 @@ export async function verifyAndOptionallySettle(
       canonicalTxid = tx.id.toLowerCase();
       canonicalTxidem = tx.idem.toLowerCase();
       for (const out of tx.outputs) {
+        if (out.groupData) continue;
         const hex = out.scriptPubKey.toHex().toLowerCase();
         const outAddr = out.address?.toLowerCase() ?? "";
         const okHex = expectedScriptHex !== null && hex === expectedScriptHex;
@@ -216,7 +221,7 @@ export async function verifyAndOptionallySettle(
   if (paidSats === 0n && verboseTx) {
     for (const vout of verboseTx.vout ?? []) {
       const spk = vout.scriptPubKey;
-      if (!spk) continue;
+      if (!spk || spk.group || spk.token_id_hex) continue;
       const okHex =
         expectedScriptHex !== null &&
         typeof spk.hex === "string" &&
@@ -262,7 +267,7 @@ export async function verifyAndOptionallySettle(
   }
 
   const settledNow =
-    preSettled || (await isFacilitatorTxSettled(canonicalTxid, payToCanon, canonicalTxidem ?? undefined));
+    preSettled || (await isFacilitatorTxSettled(canonicalTxid, dbRecipientKey, canonicalTxidem ?? undefined));
   if (settledNow && input.consume) {
     return fail(
       "already_settled",
@@ -285,7 +290,7 @@ export async function verifyAndOptionallySettle(
     didSettle = await recordFacilitatorSettlement({
       txid: canonicalTxid,
       txidem: canonicalTxidem,
-      recipientAddress: payToCanon,
+      recipientAddress: dbRecipientKey,
       paidSatoshis: paidSatsNum,
       paidNexa,
       confirmations,

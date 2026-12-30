@@ -1,16 +1,27 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getNexaPulseSnapshot } from "@/lib/aggregator";
 import { createWebhookSubscription, getGatewayStats } from "@/lib/db";
-import { buildPaymentInvoice, getNexa402Config, withNexa402 } from "@/lib/nexa402";
-import type { PaymentVerificationReceipt } from "@/lib/types";
+import {
+  buildPaymentInvoice,
+  buildX402V2PaymentResponse,
+  encodeX402Header,
+  getNexa402Config,
+  verifyNexa402Payment,
+} from "@/lib/nexa402";
 import { validateWebhookUrl } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(): Promise<NextResponse> {
-  const stats = await getGatewayStats();
-  const invoice = buildPaymentInvoice(getNexa402Config());
+  const [stats, snapshot] = await Promise.all([
+    getGatewayStats(),
+    getNexaPulseSnapshot(),
+  ]);
+  const invoice = buildPaymentInvoice(
+    getNexa402Config(snapshot.market.priceUsd, "/api/v1/webhooks")
+  );
   return NextResponse.json({
     service: "NexaRail Webhooks",
     active_subscriptions: stats.activeWebhooks,
@@ -31,17 +42,14 @@ export async function GET(): Promise<NextResponse> {
   });
 }
 
-async function handleCreateWebhook(
-  req: NextRequest,
-  receipt: PaymentVerificationReceipt
-): Promise<NextResponse> {
+export async function POST(req: NextRequest): Promise<NextResponse> {
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json(
       { error: "invalid_json", message: "Request body must be valid JSON." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -50,7 +58,7 @@ async function handleCreateWebhook(
   if (!urlCheck.ok) {
     return NextResponse.json(
       { error: "invalid_webhook_url", message: urlCheck.error },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -65,6 +73,16 @@ async function handleCreateWebhook(
       ? body.label.trim().slice(0, 64)
       : "Whale Alert Hook";
 
+  const snapshot = await getNexaPulseSnapshot();
+  const verification = await verifyNexa402Payment(req, "/api/v1/webhooks", {
+    spotPriceUsd: snapshot.market.priceUsd,
+  });
+  if (!verification.ok) {
+    return verification.response;
+  }
+
+  const receipt = verification.receipt;
+  const config = getNexa402Config(snapshot.market.priceUsd, "/api/v1/webhooks");
   const id = `wh_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const createdAt = new Date().toISOString();
 
@@ -79,6 +97,20 @@ async function handleCreateWebhook(
     status: "active",
   });
 
+  const headers: Record<string, string> = {
+    "Cache-Control": "no-store",
+    "PAYMENT-RESPONSE": encodeX402Header(
+      buildX402V2PaymentResponse(receipt, config.network)
+    ),
+    "X-Payment-Mode": receipt.mode ?? "onchain_0conf",
+  };
+  if (receipt.credits_remaining !== undefined) {
+    headers["X-Session-Credits-Remaining"] = String(receipt.credits_remaining);
+  }
+  if (receipt.session_expires_at) {
+    headers["X-Session-Expires-At"] = receipt.session_expires_at;
+  }
+
   return NextResponse.json(
     {
       status: "ok",
@@ -92,8 +124,6 @@ async function handleCreateWebhook(
       },
       payment_receipt: receipt,
     },
-    { status: 201 }
+    { status: 201, headers }
   );
 }
-
-export const POST = withNexa402("/api/v1/webhooks", handleCreateWebhook);

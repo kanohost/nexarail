@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getNexaPulseSnapshot } from "@/lib/aggregator";
 import { extractWebToMarkdown, validateExtractUrl } from "@/lib/extract";
 import { verifyNexa402Payment } from "@/lib/nexa402";
 
@@ -28,7 +29,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const verification = await verifyNexa402Payment(req, "/api/v1/extract");
+  const snapshot = await getNexaPulseSnapshot();
+  const verification = await verifyNexa402Payment(req, "/api/v1/extract", {
+    spotPriceUsd: snapshot.market.priceUsd,
+  });
   if (!verification.ok) {
     return verification.response;
   }

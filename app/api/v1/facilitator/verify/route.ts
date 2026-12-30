@@ -38,13 +38,11 @@ export async function POST(req: NextRequest) {
         ? Math.round(Number(body.minAmountNexa) * 100)
         : 10_000;
 
-  const consume = body.consume === true;
-
   const result = await verifyAndOptionallySettle({
     txid,
     payTo,
     minAmountSatoshis: minSats,
-    consume,
+    consume: false,
     resourceSlug: typeof body.resource === "string" ? body.resource.slice(0, 64) : null,
   });
 

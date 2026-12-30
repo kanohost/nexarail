@@ -195,7 +195,7 @@ async function run() {
   console.log(JSON.stringify(paidBody.payment_receipt, null, 2));
   console.log(`\nMarket Snapshot:`, {
     nexaPriceUsd: paidBody.data.market.priceUsd,
-    usdNgnP2pMid: paidBody.data.p2p_rates.p2pMidNgn,
+    arbSpreadPct: paidBody.data.arbitrage?.grossSpreadPct ?? 0,
     blockHeight: paidBody.data.network.blockHeight,
     topWhaleNexa: paidBody.data.whales?.[0]?.amountNexa,
   });

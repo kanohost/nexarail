@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
       protocol: "x402-nexa-0conf",
       x402Version: 2,
       description:
-        "Pay once on Nexa L1 (0-conf accepted) to mint an X-NexaRail-Session bearer pass. Every subsequent paid API call deducts 1 credit in <20ms with zero Rostrum round-trip.",
+        "Pay once on Nexa L1 (0-conf accepted) to mint an X-NexaRail-Session bearer pass. Subsequent calls settle in <20ms (Light = 1 credit, Pro = 3 credits, Listing/Webhook = 20 credits).",
       unit_price_nexa: unitNexa,
       unit_price_usd_estimate: invoice.amount_usd_estimate,
       ttl_days: SESSION_TTL_DAYS,
