@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="./public/nexarail-logo.svg" alt="NexaRail" width="260" />
+  <a href="https://nexarail.kanohost.uk">
+    <img src="./public/nexarail-social-preview.png" alt="NexaRail — Zero-Confirmation HTTP 402 & x402 v2 Payment Rails on Nexa Layer-1" width="100%" />
+  </a>
 </p>
 
 <h3 align="center">Zero-Confirmation HTTP 402 &amp; x402 v2 Payment Rails, Facilitator, Paywall Bazaar &amp; On-Chain Intelligence on Nexa Layer-1</h3>
