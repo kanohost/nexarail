@@ -124,12 +124,12 @@ curl -s https://nexarail.kanohost.uk/api/v1/webhooks | jq .`,
         code: `// Add to Claude Desktop, Cursor, or Antigravity MCP config:
 {
   "mcpServers": {
-    "nexapulse": {
-      "command": "node",
-      "args": ["/path/to/nexapulse/mcp/nexapulse-mcp.mjs"],
+    "nexarail": {
+      "command": "npx",
+      "args": ["-y", "nexarail-mcp"],
       "env": {
-        "NEXAPULSE_URL": "https://nexarail.kanohost.uk",
-        "NEXA_AGENT_WIF": ""
+        "NEXARAIL_URL": "https://nexarail.kanohost.uk",
+        "NEXARAIL_SESSION": ""
       }
     }
   }

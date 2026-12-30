@@ -21,4 +21,4 @@ jobs:
       - run: npm run build
         env:
           LIBSQL_URL: file:/tmp/nexapulse-ci.db
-      - run: node --check agent/autopay-agent.mjs && node --check mcp/nexapulse-mcp.mjs
+      - run: node --check agent/autopay-agent.mjs && node --check packages/nexarail-mcp/bin/nexarail-mcp.mjs && node --check cloudflare/worker.mjs

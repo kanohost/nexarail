@@ -9,7 +9,7 @@
     "lint": "eslint",
     "agent:dry-run": "node agent/autopay-agent.mjs --dry-run",
     "agent:pay": "node agent/autopay-agent.mjs",
-    "mcp": "node mcp/nexapulse-mcp.mjs"
+    "mcp": "node packages/nexarail-mcp/bin/nexarail-mcp.mjs"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
