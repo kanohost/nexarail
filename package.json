@@ -6,18 +6,26 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "agent:dry-run": "node agent/autopay-agent.mjs --dry-run",
+    "agent:pay": "node agent/autopay-agent.mjs",
+    "mcp": "node mcp/nexapulse-mcp.mjs"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "libnexa-ts": "^4.0.1",
+    "lucide-react": "^1.97.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
