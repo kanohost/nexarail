@@ -1,30 +1,29 @@
-# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Agent Power-Tools
+# NexaRail — Zero-Confirmation HTTP 402 Payment Rails on Nexa
 
-> Real-time Nexa Layer-1 telemetry (USD/BTC), live on-chain whale alerts, block throughput,
-> mempool sniper feeds, native OP_GROUP/NFT token scanning, multi-exchange arbitrage spreads,
-> Rostrum address/UTXO lookup, SSRF-safe Web-to-Markdown extraction, and HTTPS whale webhooks.
-> Pay-per-call via HTTP 402 (`x402-nexa-0conf`) with instant 0-conf Rostrum verification.
+> NexaRail (`https://nexarail.com`) provides machine-native HTTP 402 (`x402-nexa-0conf`)
+> endpoints for autonomous AI agents: live Nexa USD/BTC market feeds, whale ledger,
+> mempool sniper, native OP_GROUP/NFT token scanner, multi-exchange arbitrage spreads,
+> Rostrum address/UTXO lookup, SSRF-safe Web-to-Markdown extraction, and HTTPS webhooks.
 
 ## Paid AI Agent Endpoints (HTTP 402 Protected)
-- `GET /api/v1/data` — Full global snapshot (USD/BTC market, PoW, block throughput, mempool, native tokens, whales, multi-exchange arbitrage)
-- `GET /api/v1/pulse` — Compact low-latency USD/BTC + block tip + mempool pulse
-- `GET /api/v1/mempool` — Live mempool sniper feed (fee histogram, txids, block intervals, top flows)
-- `GET /api/v1/tokens` — Live Nexa OP_GROUP / NFT token transfer scanner (enriched via `token.genesis.info`)
-- `GET /api/v1/arbitrage` — Live multi-exchange NEXA/USDT order-book bid/ask quotes (MEXC, NonKYC, Biconomy) and cross-exchange arbitrage spreads
-- `GET /api/v1/address/{cashaddr}` — Live Nexa mainnet address balance, UTXOs, native token balances, and transaction history directly from Rostrum
-- `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI Reader returning clean LLM-ready Markdown, page title, description, word count, and links
-- `POST /api/v1/webhooks` — Register a custom HTTPS webhook for automated whale & token alerts
+- `GET /api/v1/data` — Full global snapshot (market, whales, mempool, blocks, tokens, arbitrage)
+- `GET /api/v1/pulse` — Compact low-latency USD/BTC & block tip pulse
+- `GET /api/v1/mempool` — Live mempool sniper feed & recent block throughput
+- `GET /api/v1/tokens` — Live Nexa OP_GROUP / NFT transfer scanner (`token.genesis.info`)
+- `GET /api/v1/arbitrage` — Live multi-exchange NEXA/USDT order-book spreads (MEXC, NonKYC, CoinPaprika)
+- `GET /api/v1/address/{cashaddr}` — Live balance, UTXOs, native tokens & tx history from Rostrum
+- `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI Reader
+- `POST /api/v1/webhooks` — Register an HTTPS webhook for automated whale & token alerts
 
 ## Free Discovery & Health Endpoints
-- `GET /api/public/stats` — Free cached dashboard snapshot
+- `GET /api/public/stats` — Free cached clearinghouse snapshot
 - `GET /api/v1/webhooks` — Webhook registration schema & active subscriber count
-- `GET /api/health` — Health status, cache mode, and cache age
-- `GET /openapi.json` — OpenAPI 3.1 schema
+- `GET /api/health` — Service health & cache status
+- `GET /openapi.json` — OpenAPI 3.1 specification
 - `GET /.well-known/ai-plugin.json` — AI plugin discovery manifest
 
-## Payment Protocol: `x402-nexa-0conf`
-1. Call any paid endpoint without `X-Payment-TxId` to receive `HTTP 402 Payment Required`.
-2. Read `payment.recipient_address`, `payment.amount_nexa`, `payment.amount_usd_estimate`, and `payment.pricing_mode`.
-3. Broadcast the NEXA payment to mainnet via Rostrum (`wss://electrum.nexa.org:20004`).
-4. Immediately retry the request with `X-Payment-TxId: <64-char-hex-txid-or-txidem>`.
-5. 0-conf mempool transactions are accepted in under 1 second. Replay attacks are permanently blocked across both `txid` and `txidem`.
+## Payment Protocol (`x402-nexa-0conf`)
+1. Request any paid endpoint without `X-Payment-TxId` to receive `HTTP 402 Payment Required`.
+2. Read `payment.recipient_address`, `payment.amount_nexa`, and `payment.amount_usd_estimate`.
+3. Broadcast the NEXA payment on mainnet via Rostrum (`wss://electrum.nexa.org:20004`).
+4. Retry immediately with `X-Payment-TxId: <64-char-hex-txid-or-txidem>` (0-conf accepted in <1s; permanent replay protection across both `txid` and `txidem`).

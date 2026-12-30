@@ -1,40 +1,43 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Archivo, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
   display: "swap",
 });
 
-const spaceGrotesk = Space_Grotesk({
+const archivo = Archivo({
   subsets: ["latin"],
-  variable: "--font-space-grotesk",
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "NexaPulse — Nexa Market Telemetry & HTTP 402 AI Micropayment Gateway",
+  title: "NexaRail — Zero-Conf HTTP 402 Payment Rails & On-Chain Intelligence for AI Agents",
   description:
-    "Global Nexa Layer-1 intelligence platform and HTTP 402 AI Agent micropayment gateway. Live NEXA/USD & BTC pricing, whale alerts, block throughput, mempool sniper feeds, native token scanning, and HTTPS whale webhooks with instant 0-conf Rostrum settlement.",
+    "NexaRail (nexarail.com) provides instant 0-conf HTTP 402 NEXA micropayment APIs for autonomous AI agents: live market telemetry, whale ledger, mempool sniper, native token scanner, multi-exchange arbitrage, Rostrum address lookup, Web-to-Markdown reader, and HTTPS webhooks.",
   keywords: [
+    "NexaRail",
+    "nexarail.com",
     "Nexa",
     "NEXA",
     "HTTP 402",
     "x402",
-    "AI Agent Micropayments",
+    "AI Agent Payment Rails",
     "Rostrum",
     "0-conf",
-    "Mempool Sniper",
-    "Nexa Tokens",
-    "Whale Alerts",
+    "MCP Server",
     "libnexa-ts",
   ],
 };
@@ -47,9 +50,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} dark`}
+      className={`${ibmPlexSans.variable} ${archivo.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="min-h-screen antialiased selection:bg-emerald-500/25 selection:text-emerald-200">
+      <body className="min-h-screen antialiased">
         {children}
       </body>
     </html>

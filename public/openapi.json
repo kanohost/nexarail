@@ -1,93 +1,24 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "NexaPulse Global x402 API",
+    "title": "NexaRail x402 API",
     "version": "3.0.0",
-    "description": "Global Nexa Layer-1 intelligence & AI Agent power-tools (USD/BTC market, whales, mempool sniper, native tokens, multi-exchange arbitrage, Rostrum address/UTXO lookup, SSRF-safe Web-to-Markdown extraction, and HTTPS webhooks) gated by HTTP 402 (x402-nexa-0conf)."
+    "description": "Zero-confirmation HTTP 402 NEXA payment rails & on-chain intelligence for autonomous AI agents (nexarail.com)."
   },
   "servers": [
-    {
-      "url": "https://nexapulse.kanohost.com",
-      "description": "Production Edge Gateway"
-    }
+    { "url": "https://nexarail.com", "description": "NexaRail Production" },
+    { "url": "https://nexapulse.kanohost.com", "description": "Preview Alias" }
   ],
   "paths": {
-    "/api/v1/data": {
-      "get": {
-        "summary": "Full global Nexa intelligence snapshot",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Full snapshot JSON." }, "402": { "description": "Payment Required." }, "409": { "description": "Replay rejected." } }
-      }
-    },
-    "/api/v1/pulse": {
-      "get": {
-        "summary": "Compact low-latency USD/BTC & chain pulse",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Compact pulse JSON." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/mempool": {
-      "get": {
-        "summary": "Live mempool sniper & block throughput feed",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Mempool & block telemetry JSON." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/tokens": {
-      "get": {
-        "summary": "Live Nexa native OP_GROUP / NFT token scanner",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Token activity JSON." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/arbitrage": {
-      "get": {
-        "summary": "Live multi-exchange NEXA/USDT order-book & arbitrage spreads",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Cross-exchange quotes and gross spread calculation." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/address/{cashaddr}": {
-      "get": {
-        "summary": "Live Nexa mainnet address balance, UTXOs, tokens & history via Rostrum",
-        "parameters": [
-          { "name": "cashaddr", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Valid Nexa CashAddr (nexa:nqtsq...)." },
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Address intelligence JSON." }, "400": { "description": "Invalid Nexa address." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/extract": {
-      "get": {
-        "summary": "SSRF-safe Web-to-Markdown AI Reader for any public HTTPS URL",
-        "parameters": [
-          { "name": "url", "in": "query", "required": true, "schema": { "type": "string", "format": "uri" }, "description": "Public https:// URL to convert to clean Markdown." },
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "200": { "description": "Extracted Markdown, title, metadata & links." }, "400": { "description": "Invalid or disallowed URL." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/v1/webhooks": {
-      "get": { "summary": "Public webhook schema & active subscriber count", "responses": { "200": { "description": "Schema JSON." } } },
-      "post": {
-        "summary": "Subscribe an HTTPS webhook for automated whale & token alerts (x402-gated)",
-        "parameters": [
-          { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }
-        ],
-        "responses": { "201": { "description": "Subscription created." }, "402": { "description": "Payment Required." } }
-      }
-    },
-    "/api/public/stats": { "get": { "summary": "Free cached dashboard telemetry snapshot", "responses": { "200": { "description": "Snapshot JSON." } } } },
-    "/api/health": { "get": { "summary": "Gateway health and cache mode", "responses": { "200": { "description": "Healthy." } } } }
+    "/api/v1/data": { "get": { "summary": "Full global NexaRail intelligence snapshot", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Full JSON snapshot." }, "402": { "description": "Payment Required." }, "409": { "description": "Replay rejected." } } } },
+    "/api/v1/pulse": { "get": { "summary": "Compact low-latency USD/BTC & chain pulse", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Compact pulse JSON." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/mempool": { "get": { "summary": "Live mempool sniper & block throughput feed", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Mempool & blocks JSON." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/tokens": { "get": { "summary": "Live Nexa native OP_GROUP / NFT token scanner", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Token activity JSON." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/arbitrage": { "get": { "summary": "Live multi-exchange NEXA/USDT arbitrage spreads", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Cross-exchange quotes JSON." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/address/{cashaddr}": { "get": { "summary": "Live Rostrum balance, UTXOs, tokens & history", "parameters": [{ "name": "cashaddr", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Address intelligence JSON." }, "400": { "description": "Invalid Nexa address." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/extract": { "get": { "summary": "SSRF-safe Web-to-Markdown AI Reader", "parameters": [{ "name": "url", "in": "query", "required": true, "schema": { "type": "string", "format": "uri" } }, { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Clean Markdown JSON." }, "400": { "description": "Invalid/blocked URL." }, "402": { "description": "Payment Required." } } } },
+    "/api/v1/webhooks": { "get": { "summary": "Webhook schema & active subscriber count", "responses": { "200": { "description": "Schema JSON." } } }, "post": { "summary": "Register HTTPS whale/token webhook (x402)", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "201": { "description": "Subscribed." }, "402": { "description": "Payment Required." } } } },
+    "/api/public/stats": { "get": { "summary": "Free cached clearinghouse snapshot", "responses": { "200": { "description": "Snapshot JSON." } } } },
+    "/api/health": { "get": { "summary": "Health check", "responses": { "200": { "description": "Healthy." } } } }
   }
 }

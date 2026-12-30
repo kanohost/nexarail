@@ -1,17 +1,18 @@
 {
   "schema_version": "v1",
-  "name_for_human": "NexaPulse",
-  "name_for_model": "nexapulse_global_x402",
-  "description_for_human": "Global Nexa Layer-1 intelligence & AI Agent power-tools (USD/BTC, whales, mempool, tokens, multi-exchange arbitrage, address lookup, Web-to-Markdown reader, webhooks) via HTTP 402 NEXA micropayments.",
-  "description_for_model": "Query global Nexa market pricing (USD/BTC), whale alerts, block throughput, mempool sniper feeds, native tokens, multi-exchange arbitrage spreads (/api/v1/arbitrage), any Nexa address balance/UTXOs/history (/api/v1/address/{cashaddr}), or convert any public HTTPS webpage to clean LLM-ready Markdown (/api/v1/extract?url=...) via HTTP 402 (x402-nexa-0conf).",
+  "name_for_human": "NexaRail",
+  "name_for_model": "nexarail_x402",
+  "description_for_human": "Zero-confirmation HTTP 402 payment rails & on-chain intelligence on Nexa (USD/BTC, whales, mempool, tokens, arbitrage, address lookup, Web-to-Markdown, webhooks).",
+  "description_for_model": "Query NexaRail (https://nexarail.com) for live Nexa market pricing, whales, mempool sniper, native tokens, multi-exchange arbitrage (/api/v1/arbitrage), Rostrum address UTXOs/balance (/api/v1/address/{cashaddr}), or SSRF-safe Web-to-Markdown extraction (/api/v1/extract?url=...) via HTTP 402 (x402-nexa-0conf).",
   "auth": { "type": "none" },
-  "api": { "type": "openapi", "url": "https://nexapulse.kanohost.com/openapi.json" },
+  "api": { "type": "openapi", "url": "https://nexarail.com/openapi.json" },
+  "logo_url": "https://nexarail.com/nexarail-logo.svg",
   "payment": {
     "protocol": "x402-nexa-0conf",
     "chain": "nexa",
     "network": "mainnet",
     "header": "X-Payment-TxId",
     "confirmations_required": 0,
-    "llms_txt": "https://nexapulse.kanohost.com/llms.txt"
+    "llms_txt": "https://nexarail.com/llms.txt"
   }
 }
