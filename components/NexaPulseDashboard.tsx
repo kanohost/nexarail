@@ -832,7 +832,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                     {copiedAddr ? "CashAddr Copied ✓" : "Copy Merchant CashAddr"}
                   </button>
                   <a
-                    href="https://github.com/kanohost/nexapulse"
+                    href="https://github.com/kanohost/nexarail"
                     target="_blank"
                     rel="noreferrer"
                     className="nr-btn-outline px-3.5 py-2.5 font-mono text-xs font-medium uppercase tracking-wider"

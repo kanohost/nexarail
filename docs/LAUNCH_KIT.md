@@ -14,7 +14,7 @@ Ready-to-paste announcements and directory metadata for launching **NexaRail (`h
 > I just launched **NexaRail** (`https://nexarail.com`), an open-source **HTTP 402 (x402) Payment Rail & On-Chain Intelligence Clearinghouse** built natively on Nexa Layer-1 with `libnexa-ts`, Rostrum 0-conf verification, and a 7-tool MCP Server.
 >
 > **Live Site:** https://nexarail.com  
-> **GitHub Repo (Next.js + Cloudflare Edge + Autonomous Agent + MCP):** https://github.com/kanohost/nexapulse
+> **GitHub Repo (Next.js + Cloudflare Edge + Autonomous Agent + MCP):** https://github.com/kanohost/nexarail
 >
 > ### What's live on NexaRail:
 > - **HTTP 402 Pay-Per-Call AI Agent Endpoints (`x402-nexa-0conf` — no API keys, no credit cards, no KYC):**
@@ -49,6 +49,6 @@ Ready-to-paste announcements and directory metadata for launching **NexaRail (`h
 >
 > Live: https://nexarail.com  
 > Agent Discovery: https://nexarail.com/llms.txt  
-> Open-Source + 7-Tool MCP Server: https://github.com/kanohost/nexapulse  
+> Open-Source + 7-Tool MCP Server: https://github.com/kanohost/nexarail  
 >
 > #Nexa #NEXA #NexaRail #x402 #AIAgents #MCP

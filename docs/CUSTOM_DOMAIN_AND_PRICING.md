@@ -11,7 +11,7 @@ Once you register your domain (e.g., `nexapulse.io` or `nexapulse.xyz`) and add 
 
 ### Option B: Bunny.net Magic Containers (Global Anycast Node.js Container)
 Once billing/balance is enabled on your Bunny.net account:
-1. Connect the GitHub repo `kanohost/nexapulse` (or push via `bunny apps deploy` using the included `Dockerfile` and `bunny.jsonc`).
+1. Connect the GitHub repo `kanohost/nexarail` (or push via `bunny apps deploy` using the included `Dockerfile` and `bunny.jsonc`).
 2. Set environment variables in Bunny Magic Containers:
    - `MERCHANT_NEXA_ADDRESS=nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm`
    - `NEXA_PAYMENT_AMOUNT=100`
