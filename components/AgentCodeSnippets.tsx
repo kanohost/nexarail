@@ -6,18 +6,24 @@ import type { PaymentInvoice } from "@/lib/types";
 
 interface AgentCodeSnippetsProps {
   invoice: PaymentInvoice;
+  lang?: "en" | "ha";
 }
 
-type SnippetTab = "libnexa" | "curl" | "discovery";
+type SnippetTab = "libnexa" | "curl" | "mcp";
 
-export function AgentCodeSnippets({ invoice }: AgentCodeSnippetsProps) {
+export function AgentCodeSnippets({
+  invoice,
+  lang = "en",
+}: AgentCodeSnippetsProps) {
   const [activeTab, setActiveTab] = useState<SnippetTab>("libnexa");
   const [copied, setCopied] = useState(false);
+
+  const isHausa = lang === "ha";
 
   const snippets: Record<SnippetTab, { label: string; lang: string; code: string }> =
     {
       libnexa: {
-        label: "AI Agent (libnexa-ts)",
+        label: "libnexa-ts Agent",
         lang: "typescript",
         code: `import { PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";
 import WebSocket from "ws";
@@ -79,7 +85,7 @@ export async function fetchPaidNexaPulse(agentWif: string, utxo: {
 }`,
       },
       curl: {
-        label: "cURL (HTTP 402 Flow)",
+        label: "cURL 402",
         lang: "bash",
         code: `# Step 1: Request the paid endpoint without a txid to receive the HTTP 402 invoice
 curl -i https://nexapulse.kanohost.com/api/v1/data
@@ -91,23 +97,31 @@ curl -i https://nexapulse.kanohost.com/api/v1/data
 # X-Payment-Amount-Nexa: ${invoice.amount_nexa}
 
 # Step 2: Send ${invoice.amount_nexa} NEXA to ${invoice.recipient_address}
-# Step 3: Immediately retry with the broadcast txid (0-conf accepted, <1s)
+# Step 3: Immediately retry with the broadcast txid/txidem (0-conf accepted, <1s)
 curl -s https://nexapulse.kanohost.com/api/v1/data \\
   -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" | jq .`,
       },
-      discovery: {
-        label: "Agent Discovery (llms.txt)",
-        lang: "bash",
-        code: `# Autonomous AI Agents & MCP clients discover pricing and schema automatically:
+      mcp: {
+        label: "MCP Server",
+        lang: "json",
+        code: `// Add to Claude Desktop, Cursor, or Antigravity MCP config:
+{
+  "mcpServers": {
+    "nexapulse": {
+      "command": "node",
+      "args": ["/path/to/nexapulse/mcp/nexapulse-mcp.mjs"],
+      "env": {
+        "NEXAPULSE_URL": "https://nexapulse.kanohost.com",
+        "NEXA_AGENT_WIF": ""
+      }
+    }
+  }
+}
 
-# 1. Human & LLM-readable protocol guide
-curl -s https://nexapulse.kanohost.com/llms.txt
-
-# 2. Machine-readable OpenAPI 3.1 specification (includes HTTP 402 schema)
-curl -s https://nexapulse.kanohost.com/openapi.json | jq .paths
-
-# 3. Standard AI Plugin / MCP discovery manifest
-curl -s https://nexapulse.kanohost.com/.well-known/ai-plugin.json | jq .`,
+// Machine-readable AI discovery endpoints:
+// - https://nexapulse.kanohost.com/llms.txt
+// - https://nexapulse.kanohost.com/openapi.json
+// - https://nexapulse.kanohost.com/.well-known/ai-plugin.json`,
       },
     };
 
@@ -137,11 +151,14 @@ curl -s https://nexapulse.kanohost.com/.well-known/ai-plugin.json | jq .`,
               id="snippets-heading"
               className="font-display text-lg font-semibold tracking-tight text-slate-100"
             >
-              Connect an Autonomous AI Agent
+              {isHausa
+                ? "Haɗa AI Agent da MCP Server"
+                : "Autonomous AI Agent & MCP Integration"}
             </h2>
             <p className="text-sm text-slate-400">
-              Drop-in <code className="font-mono text-xs text-slate-200">libnexa-ts</code>{" "}
-              and HTTP 402 client examples for automated settlement.
+              {isHausa
+                ? "Lambar libnexa-ts, cURL, da tsarin MCP don AI Agents su rika biya da kansu."
+                : "Production libnexa-ts auto-payer, cURL 402 flow, and Claude/Cursor MCP configuration."}
             </p>
           </div>
         </div>
@@ -177,12 +194,12 @@ curl -s https://nexapulse.kanohost.com/.well-known/ai-plugin.json | jq .`,
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
-                Copied
+                {isHausa ? "An Kwafi" : "Copied"}
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Copy Code
+                {isHausa ? "Kwafi Lamba" : "Copy Code"}
               </>
             )}
           </button>

@@ -34,8 +34,14 @@ export interface Env {
   CACHE_TTL_MS?: string;
 }
 
-const CACHE_KEY = "nexapulse:v1:snapshot";
+interface ExecutionContextLike {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+const CACHE_KEY = "nexapulse:v3:snapshot";
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const FAVICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061a14" stroke="#10b981" stroke-width="2"/><text x="16" y="21" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#34d399">NP</text></svg>';
 const HEX_64_REGEX = /^[0-9a-f]{64}$/i;
 const ROSTRUM_TLS_NODES = [
   { hostname: "electrum.nexa.org", port: 20002 },
@@ -388,52 +394,7 @@ async function fetchFreshSnapshot(ttlMs: number): Promise<NexaPulseSnapshot> {
   };
 }
 
-async function getCachedSnapshot(env: Env, forceRefresh = false): Promise<NexaPulseSnapshot> {
-  const start = performance.now();
-  const ttlMs = Number(env.CACHE_TTL_MS) >= 10_000 ? Number(env.CACHE_TTL_MS) : DEFAULT_TTL_MS;
-  const now = Date.now();
-
-  if (!forceRefresh && memorySnapshot && now < memorySnapshot.expiresAtMs) {
-    return {
-      ...memorySnapshot.snapshot,
-      cache: {
-        ...memorySnapshot.snapshot.cache,
-        ageSeconds: Math.max(0, Math.round((now - memorySnapshot.cachedAtMs) / 1000)),
-        responseLatencyMs: Number((performance.now() - start).toFixed(2)),
-      },
-    };
-  }
-
-  if (!forceRefresh) {
-    try {
-      const row = await env.DB.prepare(
-        "SELECT payload_json, cached_at, expires_at FROM market_cache WHERE cache_key = ? LIMIT 1"
-      )
-        .bind(CACHE_KEY)
-        .first<{ payload_json: string; cached_at: number; expires_at: number }>();
-
-      if (row && now < Number(row.expires_at)) {
-        const parsed = JSON.parse(row.payload_json) as NexaPulseSnapshot;
-        memorySnapshot = {
-          snapshot: parsed,
-          cachedAtMs: Number(row.cached_at),
-          expiresAtMs: Number(row.expires_at),
-          refreshCount: parsed.cache.refreshCount,
-        };
-        return {
-          ...parsed,
-          cache: {
-            ...parsed.cache,
-            ageSeconds: Math.max(0, Math.round((now - Number(row.cached_at)) / 1000)),
-            responseLatencyMs: Number((performance.now() - start).toFixed(2)),
-          },
-        };
-      }
-    } catch {
-      // Fall through to live fetch
-    }
-  }
-
+async function refreshAndPersist(env: Env, ttlMs: number): Promise<NexaPulseSnapshot> {
   const fresh = await fetchFreshSnapshot(ttlMs);
   const cachedAt = Date.now();
   const expiresAt = cachedAt + ttlMs;
@@ -458,7 +419,74 @@ async function getCachedSnapshot(env: Env, forceRefresh = false): Promise<NexaPu
   } catch {
     // Non-fatal
   }
+  return fresh;
+}
 
+async function getCachedSnapshot(
+  env: Env,
+  forceRefresh = false,
+  ctx?: ExecutionContextLike
+): Promise<NexaPulseSnapshot> {
+  const start = performance.now();
+  const ttlMs = Number(env.CACHE_TTL_MS) >= 10_000 ? Number(env.CACHE_TTL_MS) : DEFAULT_TTL_MS;
+  const now = Date.now();
+
+  if (!forceRefresh && memorySnapshot) {
+    const isFresh = now < memorySnapshot.expiresAtMs;
+    if (!isFresh && ctx) {
+      ctx.waitUntil(refreshAndPersist(env, ttlMs));
+    }
+    if (isFresh || ctx) {
+      return {
+        ...memorySnapshot.snapshot,
+        cache: {
+          ...memorySnapshot.snapshot.cache,
+          ageSeconds: Math.max(0, Math.round((now - memorySnapshot.cachedAtMs) / 1000)),
+          responseLatencyMs: Number((performance.now() - start).toFixed(2)),
+        },
+      };
+    }
+  }
+
+  if (!forceRefresh) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT payload_json, cached_at, expires_at FROM market_cache WHERE cache_key = ? LIMIT 1"
+      )
+        .bind(CACHE_KEY)
+        .first<{ payload_json: string; cached_at: number; expires_at: number }>();
+
+      if (row) {
+        const parsed = JSON.parse(row.payload_json) as NexaPulseSnapshot;
+        const cachedAtMs = Number(row.cached_at);
+        const expiresAtMs = Number(row.expires_at);
+        memorySnapshot = {
+          snapshot: parsed,
+          cachedAtMs,
+          expiresAtMs,
+          refreshCount: parsed.cache.refreshCount,
+        };
+        const isFresh = now < expiresAtMs;
+        if (!isFresh && ctx) {
+          ctx.waitUntil(refreshAndPersist(env, ttlMs));
+        }
+        if (isFresh || ctx) {
+          return {
+            ...parsed,
+            cache: {
+              ...parsed.cache,
+              ageSeconds: Math.max(0, Math.round((now - cachedAtMs) / 1000)),
+              responseLatencyMs: Number((performance.now() - start).toFixed(2)),
+            },
+          };
+        }
+      }
+    } catch {
+      // Fall through to live fetch
+    }
+  }
+
+  const fresh = await refreshAndPersist(env, ttlMs);
   return {
     ...fresh,
     cache: {
@@ -883,7 +911,7 @@ async function getGatewayStats(env: Env): Promise<{ settledPayments: number; tot
 }
 
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
@@ -898,6 +926,16 @@ const worker = {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path === "/favicon.ico") {
+      return new Response(FAVICON_SVG, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml",
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
+    }
+
     if (path === "/api/v1/data") {
       return handlePaidEndpoint(request, env, "/api/v1/data");
     }
@@ -909,7 +947,7 @@ const worker = {
     if (path === "/api/public/stats") {
       const force = url.searchParams.get("refresh") === "1";
       const [snapshot, stats] = await Promise.all([
-        getCachedSnapshot(env, force),
+        getCachedSnapshot(env, force, ctx),
         getGatewayStats(env),
       ]);
       return jsonResponse({
@@ -923,7 +961,7 @@ const worker = {
     }
 
     if (path === "/api/health") {
-      const snapshot = await getCachedSnapshot(env);
+      const snapshot = await getCachedSnapshot(env, false, ctx);
       return jsonResponse({
         status: "healthy",
         service: "NexaPulse",
@@ -953,7 +991,7 @@ const worker = {
 
     if (path === "/" || path === "/index.html") {
       const [snapshot, stats] = await Promise.all([
-        getCachedSnapshot(env),
+        getCachedSnapshot(env, false, ctx),
         getGatewayStats(env),
       ]);
       const html = renderDashboardHtml({

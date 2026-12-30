@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   Check,
   Copy,
@@ -16,6 +16,8 @@ import type { PaymentInvoice } from "@/lib/types";
 interface MicropaymentPlaygroundProps {
   invoice: PaymentInvoice;
   allowDemoTxid: boolean;
+  lang?: "en" | "ha";
+  onStepChange?: (step: 1 | 2 | 3) => void;
   onPaymentSettled?: () => void;
 }
 
@@ -28,9 +30,52 @@ interface PlaygroundResponse {
   body: unknown;
 }
 
+const JSON_TOKEN_REGEX =
+  /("(?:\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
+
+function renderHighlightedJson(data: unknown) {
+  const pretty = JSON.stringify(data, null, 2);
+  const parts: Array<{ text: string; cls?: string }> = [];
+  let lastIndex = 0;
+
+  for (const match of pretty.matchAll(JSON_TOKEN_REGEX)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIndex) {
+      parts.push({ text: pretty.slice(lastIndex, idx) });
+    }
+    const token = match[0];
+    let cls = "text-sky-300"; // number
+    if (token.startsWith('"')) {
+      cls = token.endsWith(":") ? "text-emerald-300" : "text-amber-200";
+    } else if (token === "true" || token === "false") {
+      cls = "text-emerald-400";
+    } else if (token === "null") {
+      cls = "text-slate-400";
+    }
+    parts.push({ text: token, cls });
+    lastIndex = idx + token.length;
+  }
+
+  if (lastIndex < pretty.length) {
+    parts.push({ text: pretty.slice(lastIndex) });
+  }
+
+  return parts.map((p, i) =>
+    p.cls ? (
+      <span key={i} className={p.cls}>
+        {p.text}
+      </span>
+    ) : (
+      <Fragment key={i}>{p.text}</Fragment>
+    )
+  );
+}
+
 export function MicropaymentPlayground({
   invoice,
   allowDemoTxid,
+  lang = "en",
+  onStepChange,
   onPaymentSettled,
 }: MicropaymentPlaygroundProps) {
   const [endpoint, setEndpoint] = useState<"/api/v1/data" | "/api/v1/pulse">(
@@ -43,6 +88,8 @@ export function MicropaymentPlayground({
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [result, setResult] = useState<PlaygroundResponse | null>(null);
 
+  const isHausa = lang === "ha";
+
   const copyAddress = async () => {
     try {
       await navigator.clipboard.writeText(invoice.recipient_address);
@@ -53,8 +100,12 @@ export function MicropaymentPlayground({
     }
   };
 
-  const executeRequest = async (mode: "challenge" | "verify", customTxId?: string) => {
+  const executeRequest = async (
+    mode: "challenge" | "verify",
+    customTxId?: string
+  ) => {
     setLoadingMode(mode);
+    onStepChange?.(mode === "verify" ? 2 : 1);
     const start = performance.now();
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
@@ -92,15 +143,19 @@ export function MicropaymentPlayground({
 
       setResult({
         status: res.status,
-        statusText: res.statusText || (res.status === 402 ? "Payment Required" : "OK"),
+        statusText:
+          res.statusText || (res.status === 402 ? "Payment Required" : "OK"),
         latencyMs,
         endpoint,
         headers: interestingHeaders,
         body,
       });
 
-      if (res.status === 200 && onPaymentSettled) {
-        onPaymentSettled();
+      if (res.status === 200) {
+        onStepChange?.(3);
+        onPaymentSettled?.();
+      } else if (res.status === 402) {
+        onStepChange?.(1);
       }
     } catch (err) {
       setResult({
@@ -125,8 +180,7 @@ export function MicropaymentPlayground({
     for (let i = 0; i < 59; i++) {
       hex += chars[Math.floor(Math.random() * chars.length)];
     }
-    const synthetic = `demo_${hex}`;
-    setTxid(synthetic);
+    setTxid(`demo_${hex}`);
   };
 
   const statusTone = !result
@@ -149,12 +203,14 @@ export function MicropaymentPlayground({
             id="playground-heading"
             className="font-display text-lg font-semibold tracking-tight text-slate-100"
           >
-            Test AI Micropayment Gateway (HTTP 402)
+            {isHausa
+              ? "Wurin Gwada Biyan HTTP 402 Kai Tsaye"
+              : "Interactive HTTP 402 Micropayment Playground"}
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Inspect the live 402 invoice or submit a Nexa{" "}
-            <code className="font-mono text-xs text-slate-200">txid</code> for
-            instant Rostrum 0-conf verification and replay protection testing.
+            {isHausa
+              ? "Duba takardar biyan 402 ko sanya Nexa txid/txidem don tabbatarwa cikin daƙiƙa 1."
+              : "Inspect the live x402-nexa-0conf invoice or submit a Nexa txid/txidem for instant Rostrum 0-conf verification."}
           </p>
         </div>
 
@@ -186,7 +242,7 @@ export function MicropaymentPlayground({
           <div className="surface-inset rounded-lg p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                Active Invoice Terms
+                Active Invoice
               </span>
               <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-300">
                 {invoice.payment_protocol}
@@ -204,7 +260,7 @@ export function MicropaymentPlayground({
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">Settlement Speed</div>
+                <div className="text-slate-500">Verification</div>
                 <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-400">
                   0-conf (&lt;1s)
                 </div>
@@ -218,17 +274,17 @@ export function MicropaymentPlayground({
                   type="button"
                   id="copy-merchant-address-btn"
                   onClick={copyAddress}
-                  className="inline-flex items-center gap-1 text-slate-300 transition-colors hover:text-emerald-300"
+                  className="inline-flex items-center gap-1 text-emerald-300 transition-colors hover:text-emerald-200"
                 >
                   {copiedAddr ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      Copied
+                      {isHausa ? "An Kwafi" : "Copied"}
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      Copy
+                      {isHausa ? "Kwafi" : "Copy"}
                     </>
                   )}
                 </button>
@@ -244,8 +300,8 @@ export function MicropaymentPlayground({
               htmlFor="nexa-txid-input"
               className="block text-xs font-medium text-slate-300"
             >
-              Nexa Transaction ID ({" "}
-              <code className="font-mono text-slate-400">X-Payment-TxId</code> )
+              Nexa Transaction ID (
+              <code className="font-mono text-slate-400">X-Payment-TxId</code>)
             </label>
             <input
               id="nexa-txid-input"
@@ -271,7 +327,7 @@ export function MicropaymentPlayground({
                 ) : (
                   <Terminal className="h-3.5 w-3.5 text-amber-400" />
                 )}
-                1. Request 402 Invoice
+                {isHausa ? "1. Nemi Takardar 402" : "1. Request 402 Invoice"}
               </button>
 
               <button
@@ -286,7 +342,7 @@ export function MicropaymentPlayground({
                 ) : (
                   <Play className="h-3.5 w-3.5" />
                 )}
-                2. Verify &amp; Fetch Data
+                {isHausa ? "2. Tabbatar & Buɗe Bayani" : "2. Verify & Unlock Data"}
               </button>
             </div>
 
@@ -310,10 +366,10 @@ export function MicropaymentPlayground({
         </div>
 
         {/* Right column: Live HTTP Response Inspector */}
-        <div className="surface-inset flex min-h-[300px] flex-col rounded-lg lg:col-span-7">
+        <div className="surface-inset flex min-h-[320px] flex-col rounded-lg lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-2.5">
             <div className="flex items-center gap-2 font-mono text-xs">
-              <span className="text-slate-500">GET</span>
+              <span className="text-emerald-400">GET</span>
               <span className="text-slate-200">{result?.endpoint ?? endpoint}</span>
             </div>
 
@@ -337,44 +393,54 @@ export function MicropaymentPlayground({
                     HTTP {result.status} {result.statusText}
                   </>
                 ) : (
-                  "Awaiting Request"
+                  "Ready"
                 )}
               </span>
             </div>
           </div>
 
           {result && Object.keys(result.headers).length > 0 && (
-            <div className="border-b border-white/[0.06] bg-black/25 px-4 py-2.5 font-mono text-[11px]">
+            <div className="border-b border-white/[0.06] bg-black/30 px-4 py-2.5 font-mono text-[11px]">
               <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">
                 Response Payment Headers
               </div>
               <div className="space-y-0.5">
                 {Object.entries(result.headers).map(([key, val]) => (
-                  <div key={key} className="truncate">
+                  <div key={key} className="break-all">
                     <span className="text-emerald-400">{key}:</span>{" "}
-                    <span className="text-slate-300">{val}</span>
+                    <span className="text-amber-200/90">{val}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          <div className="flex-1 overflow-auto p-4">
+          <div className="max-h-[420px] flex-1 overflow-auto p-4">
             {result ? (
-              <pre className="font-mono text-xs leading-relaxed text-slate-200">
-                {JSON.stringify(result.body, null, 2)}
+              <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-slate-200">
+                {renderHighlightedJson(result.body)}
               </pre>
             ) : (
               <div className="flex h-full min-h-[210px] flex-col items-center justify-center text-center">
                 <p className="font-mono text-xs text-slate-400">
-                  Click{" "}
-                  <span className="text-slate-200">1. Request 402 Invoice</span>{" "}
-                  to inspect the live HTTP 402 Payment Required handshake.
+                  {isHausa ? (
+                    <>
+                      Danna{" "}
+                      <span className="text-slate-200">1. Nemi Takardar 402</span>{" "}
+                      don ganin takardar biyan HTTP 402 kai tsaye.
+                    </>
+                  ) : (
+                    <>
+                      Click{" "}
+                      <span className="text-slate-200">1. Request 402 Invoice</span>{" "}
+                      to inspect the live HTTP 402 Payment Required handshake.
+                    </>
+                  )}
                 </p>
                 <p className="mt-1.5 max-w-md text-xs text-slate-500">
                   After sending {invoice.amount_nexa} NEXA from Wally Wallet,
-                  Otoplo, or an autonomous agent, paste the txid to unlock the
-                  cached JSON stream in under 1 second.
+                  Otoplo, or an autonomous agent, paste the txid or txidem to
+                  unlock the cached JSON stream in under 1 second.
                 </p>
               </div>
             )}
