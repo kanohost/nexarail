@@ -541,7 +541,9 @@ export async function getNexaPulseSnapshot(options?: {
   ensureBackgroundRefreshTimer();
 
   const now = Date.now();
-  const forceRefresh = options?.forceRefresh === true;
+  const requestedForce = options?.forceRefresh === true;
+  const forceRefresh =
+    requestedForce && (!state.snapshot || now - state.cachedAtMs >= 30_000);
 
   if (!forceRefresh && state.snapshot && now < state.expiresAtMs) {
     return withRuntimeMetadata(state.snapshot, state.cachedAtMs, start);

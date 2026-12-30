@@ -455,16 +455,36 @@ async function refreshAndPersist(env, ttlMs) {
   return fresh;
 }
 
+const RL_MAP = new Map();
+function checkRateLimit(req, bucket, limit, windowMs = 60000) {
+  const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+  const key = bucket + ":" + ip;
+  const now = Date.now();
+  if (RL_MAP.size > 2000) {
+    for (const [k, v] of RL_MAP) if (v.resetAt <= now) RL_MAP.delete(k);
+  }
+  let entry = RL_MAP.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + windowMs };
+    RL_MAP.set(key, entry);
+  }
+  entry.count += 1;
+  const remaining = Math.max(0, limit - entry.count);
+  const retryAfter = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+  return { ok: entry.count <= limit, limit, remaining, retryAfter };
+}
+
 async function getSnapshot(env, force = false, ctx = null) {
   const t0 = performance.now();
   const ttlMs = Number(env.CACHE_TTL_MS) >= 10000 ? Number(env.CACHE_TTL_MS) : DEFAULT_TTL_MS;
   const now = Date.now();
-  if (!force && memCache) {
+  const effForce = force && (!memCache || (now - memCache.cachedAtMs) >= 30000);
+  if (!effForce && memCache) {
     const fresh = now < memCache.expiresAtMs;
     if (!fresh && ctx) ctx.waitUntil(refreshAndPersist(env, ttlMs));
     if (fresh || ctx) return { ...memCache.snapshot, cache: { ...memCache.snapshot.cache, ageSeconds: Math.max(0, Math.round((now - memCache.cachedAtMs) / 1000)), responseLatencyMs: Number((performance.now() - t0).toFixed(2)) } };
   }
-  if (!force) {
+  if (!effForce) {
     try {
       const row = await env.DB.prepare("SELECT payload_json, cached_at, expires_at FROM market_cache WHERE cache_key = ? LIMIT 1").bind(CACHE_KEY).first();
       if (row) {
@@ -649,6 +669,8 @@ function jsonRes(body, status = 200, extra = {}) {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Payment-TxId, PAYMENT-SIGNATURE, X-PAYMENT, X-NexaRail-Session, Authorization",
@@ -904,6 +926,8 @@ export default {
     const path = url.pathname;
 
     if (path === "/api/qr") {
+      const rl = checkRateLimit(request, "qr", 60, 60000);
+      if (!rl.ok) return jsonRes({ error: "rate_limit_exceeded", message: "Too many QR requests. Retry shortly." }, 429, { "Retry-After": String(rl.retryAfter), "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": "0" });
       const uri = (url.searchParams.get("uri") || "").trim();
       if (!/^(nexa|nexatest):[a-z0-9]{38,90}(\?[a-z0-9=&._%-]{1,120})?$/i.test(uri)) {
         return jsonRes({ error: "invalid_nexa_uri", message: "Provide a valid ?uri=nexa:<cashaddr>?amount=<nexa> payment URI." }, 400, { "Cache-Control": "no-store" });
@@ -1006,6 +1030,8 @@ export default {
     }
 
     if (path === "/api/v1/facilitator/verify" || path === "/api/v1/facilitator/settle") {
+      const rl = checkRateLimit(request, "fac", 30, 60000);
+      if (!rl.ok) return jsonRes({ valid: false, isValid: false, error: "rate_limit_exceeded", message: "Facilitator rate limit exceeded (30/min per IP)." }, 429, { "Retry-After": String(rl.retryAfter), "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": "0" });
       if (request.method !== "POST") return jsonRes({ error: "method_not_allowed", message: "Use POST with JSON { txid, payTo, minAmountNexa }." }, 405);
       let body; try { body = await request.json(); } catch { return jsonRes({ valid: false, isValid: false, error: "invalid_json", reason: "Body must be valid JSON." }, 400, { "Cache-Control": "no-store" }); }
       const rawTx = (typeof body?.txid === "string" && body.txid) || (typeof body?.paymentHeader === "string" && body.paymentHeader) || (typeof body?.paymentSignature === "string" && body.paymentSignature) || request.headers.get("payment-signature") || request.headers.get("x-payment-txid") || "";
@@ -1015,7 +1041,7 @@ export default {
       const consume = path === "/api/v1/facilitator/settle" || body?.consume === true;
       const res = await verifyFacilitator(env, { txid, payTo, minSats, consume, resourceSlug: typeof body?.resource === "string" ? body.resource.slice(0, 64) : null });
       const st = res.valid ? 200 : res.error === "already_settled" ? 409 : (res.error === "invalid_txid_format" || res.error === "invalid_pay_to") ? 400 : res.error === "rostrum_unavailable" ? 503 : 402;
-      const extraHdrs = { "Cache-Control": "no-store" };
+      const extraHdrs = { "Cache-Control": "no-store", "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": String(rl.remaining) };
       if (res.valid && consume) {
         const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
         extraHdrs["PAYMENT-RESPONSE"] = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: res.txid, payTo: res.payTo, mode: "facilitator_0conf" });
@@ -1237,8 +1263,12 @@ export default {
     }
     if (path === "/" || path === "/index.html") {
       const [snap, gs] = await Promise.all([getSnapshot(env, false, ctx), getGwStats(env)]);
-      return new Response(renderHtml({ snapshot: snap, gateway: { invoice: getInvoice(env, snap.market.priceUsd), ...gs } }), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      return new Response(renderHtml({ snapshot: snap, gateway: { invoice: getInvoice(env, snap.market.priceUsd), ...gs } }), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" } });
     }
     return jsonRes({ error: "not_found", path }, 404);
+  },
+  async scheduled(_event, env, ctx) {
+    const ttlMs = Number(env.CACHE_TTL_MS) >= 10000 ? Number(env.CACHE_TTL_MS) : DEFAULT_TTL_MS;
+    ctx.waitUntil(refreshAndPersist(env, ttlMs));
   },
 };
