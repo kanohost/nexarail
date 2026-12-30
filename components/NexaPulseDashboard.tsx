@@ -183,7 +183,7 @@ function NexaRailMark({ size = 34 }: { size?: number }) {
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect width="64" height="64" rx="5" fill="#111113" />
+      <rect x="1" y="1" width="62" height="62" rx="6" fill="#18181C" stroke="#34343B" strokeWidth="2" />
       <path
         d="M12.5 50V29.5C12.5 16.5 26 14 32.5 23L41 34.8C43.2 37.8 45.5 36.8 45.5 33.2V19"
         stroke="#F4F2EC"
@@ -209,7 +209,6 @@ export function NexaPulseDashboard({
 }: NexaPulseDashboardProps) {
   const [snapshot, setSnapshot] = useState<NexaPulseSnapshot>(initialSnapshot);
   const [gateway, setGateway] = useState<GatewaySummary>(initialGateway);
-  const [theme, setTheme] = useState<"paper" | "carbon">("paper");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("whales");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -259,17 +258,6 @@ export function NexaPulseDashboard({
   // SDK tabs state
   const [sdkTab, setSdkTab] = useState<SdkTab>("libnexa");
   const [copiedCode, setCopiedCode] = useState(false);
-
-  const toggleTheme = (next: "paper" | "carbon") => {
-    setTheme(next);
-    if (typeof document !== "undefined") {
-      if (next === "carbon") {
-        document.documentElement.setAttribute("data-theme", "carbon");
-      } else {
-        document.documentElement.removeAttribute("data-theme");
-      }
-    }
-  };
 
   const refreshData = useCallback(async (force = false) => {
     setIsRefreshing(true);
@@ -603,31 +591,6 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Hardware Paper / Carbon Switch */}
-            <div
-              role="group"
-              aria-label="Theme switch"
-              className="inline-flex border font-mono text-[10px] font-medium uppercase tracking-wider"
-              style={{ borderColor: "var(--nr-rule-strong)" }}
-            >
-              {(["paper", "carbon"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  id={`theme-${mode}`}
-                  onClick={() => toggleTheme(mode)}
-                  className="px-2.5 py-1.5 transition-colors"
-                  style={
-                    theme === mode
-                      ? { background: "var(--nr-ink)", color: "var(--nr-canvas)" }
-                      : { background: "transparent", color: "var(--nr-ink-2)" }
-                  }
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-
             <a
               href="/llms.txt"
               target="_blank"
@@ -651,7 +614,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
       </header>
 
       {/* Main Architectural Perimeter Frame */}
-      <main className="mx-auto max-w-[1380px] px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1380px] px-3 py-3 sm:px-6 sm:py-5">
         <div
           className="border"
           style={{
@@ -1126,7 +1089,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
           <section aria-label="NexaRail Clearing Workspace">
             <div
               role="tablist"
-              className="nr-scroll flex overflow-x-auto border-b font-mono text-[11px] font-semibold uppercase tracking-wider"
+              className="nr-scroll grid grid-cols-2 border-b font-mono text-[10px] font-semibold uppercase tracking-wider sm:flex sm:overflow-x-auto sm:text-[11px]"
               style={{
                 borderColor: "var(--nr-rule-strong)",
                 background: "var(--nr-surface-alt)",
@@ -1136,11 +1099,11 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                 [
                   { id: "whales", label: "01 // Whales & Blocks" },
                   { id: "arbitrage", label: "02 // Arbitrage Desk" },
-                  { id: "tools", label: "03 // Address & Web Reader" },
-                  { id: "tokens", label: "04 // Tokens & Webhooks" },
+                  { id: "tools", label: "03 // Address & Reader" },
+                  { id: "tokens", label: "04 // Tokens & Hooks" },
                   { id: "sdk", label: "05 // Agent SDK & MCP" },
                 ] as const
-              ).map((tab) => {
+              ).map((tab, idx) => {
                 const isAct = activeTab === tab.id;
                 return (
                   <button
@@ -1150,7 +1113,9 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                     id={`tab-${tab.id}`}
                     aria-selected={isAct}
                     onClick={() => setActiveTab(tab.id)}
-                    className="shrink-0 border-r px-4 py-3 transition-colors"
+                    className={`truncate border-b border-r px-3 py-2.5 text-left transition-colors sm:shrink-0 sm:border-b-0 sm:px-4 sm:py-3 ${
+                      idx === 4 ? "col-span-2 border-b-0 border-r-0 sm:col-span-1 sm:border-r" : ""
+                    }`}
                     style={{
                       borderColor: "var(--nr-rule)",
                       background: isAct ? "var(--nr-surface)" : "transparent",
@@ -1168,7 +1133,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
             {activeTab === "whales" && (
               <div className="grid lg:grid-cols-12">
                 <div
-                  className="border-b p-5 lg:col-span-7 lg:border-b-0 lg:border-r"
+                  className="min-w-0 border-b p-4 sm:p-5 lg:col-span-7 lg:border-b-0 lg:border-r"
                   style={{ borderColor: "var(--nr-rule)" }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
@@ -1181,7 +1146,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                       </p>
                     </div>
                     <span
-                      className="px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                      className="shrink-0 whitespace-nowrap px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
                       style={{
                         background: "var(--nr-pine-soft)",
                         color: "var(--nr-pine)",
@@ -1193,8 +1158,8 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                     </span>
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                  <div className="nr-scroll overflow-x-auto">
+                    <table className="w-full min-w-[460px] border-collapse text-left text-xs">
                       <thead>
                         <tr
                           className="border-y font-mono text-[10px] uppercase tracking-wider"
@@ -1303,7 +1268,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                 </div>
 
                 {/* Recent Blocks Tape */}
-                <div className="p-5 lg:col-span-5">
+                <div className="min-w-0 p-4 sm:p-5 lg:col-span-5">
                   <div className="flex items-center justify-between pb-4">
                     <div>
                       <h2 className="font-display text-base font-bold tracking-tight">
@@ -1323,7 +1288,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                       return (
                         <div
                           key={b.height}
-                          className="flex items-center gap-3 border px-3 py-2"
+                          className="flex items-center gap-2 border px-2.5 py-2 sm:gap-3 sm:px-3"
                           style={{
                             borderColor: "var(--nr-rule)",
                             background: "var(--nr-canvas)",
@@ -1339,7 +1304,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                             #{b.height.toLocaleString()}
                           </a>
                           <div
-                            className="h-1.5 flex-1"
+                            className="h-1.5 min-w-[32px] flex-1"
                             style={{ background: "var(--nr-surface-alt)" }}
                           >
                             <div
@@ -1350,11 +1315,11 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                               }}
                             />
                           </div>
-                          <span className="w-12 text-right font-semibold tabular-nums">
+                          <span className="shrink-0 text-right font-semibold tabular-nums sm:w-12">
                             {b.txCount} tx
                           </span>
                           <span
-                            className="w-14 text-right tabular-nums"
+                            className="shrink-0 text-right tabular-nums sm:w-14"
                             style={{ color: "var(--nr-ink-3)" }}
                           >
                             {b.sizeBytes} B
@@ -1369,7 +1334,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
 
             {/* TAB 02: Multi-Exchange Arbitrage Desk */}
             {activeTab === "arbitrage" && (
-              <div className="p-6">
+              <div className="min-w-0 p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
                   <div>
                     <h2 className="font-display text-lg font-bold tracking-tight">
@@ -1382,7 +1347,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                   </div>
                   {arb?.bestBuy && arb?.bestSell && (
                     <div
-                      className="flex flex-wrap gap-6 border px-4 py-2.5 font-mono text-xs tabular-nums"
+                      className="flex flex-wrap gap-x-5 gap-y-1.5 border px-3 py-2 font-mono text-xs tabular-nums sm:px-4 sm:py-2.5"
                       style={{
                         borderColor: "var(--nr-rule-strong)",
                         background: "var(--nr-canvas)",
@@ -1410,8 +1375,8 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                   )}
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+                <div className="nr-scroll overflow-x-auto">
+                  <table className="w-full min-w-[460px] border-collapse text-left text-xs">
                     <thead>
                       <tr
                         className="border-y font-mono text-[10px] uppercase tracking-wider"
@@ -1464,7 +1429,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
               <div className="grid lg:grid-cols-2">
                 {/* Address Lookup */}
                 <div
-                  className="border-b p-6 lg:border-b-0 lg:border-r"
+                  className="min-w-0 border-b p-4 sm:p-6 lg:border-b-0 lg:border-r"
                   style={{ borderColor: "var(--nr-rule)" }}
                 >
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em]" style={{ color: "var(--nr-signal)" }}>
@@ -1487,13 +1452,13 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                         background: "var(--nr-canvas)",
                       }}
                     />
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={addrTxid}
                         onChange={(e) => setAddrTxid(e.target.value)}
                         placeholder="Optional X-Payment-TxId (omit for 402 invoice)"
-                        className="flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
                         style={{
                           borderColor: "var(--nr-rule)",
                           background: "var(--nr-canvas)",
@@ -1518,7 +1483,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                 </div>
 
                 {/* Web-to-Markdown Reader */}
-                <div className="p-6">
+                <div className="min-w-0 p-4 sm:p-6">
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em]" style={{ color: "var(--nr-pine)" }}>
                     GET /API/V1/EXTRACT?URL=HTTPS://...
                   </div>
@@ -1539,13 +1504,13 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                         background: "var(--nr-canvas)",
                       }}
                     />
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={extractTxid}
                         onChange={(e) => setExtractTxid(e.target.value)}
                         placeholder="Optional X-Payment-TxId (omit for 402 invoice)"
-                        className="flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
                         style={{
                           borderColor: "var(--nr-rule)",
                           background: "var(--nr-canvas)",
@@ -1575,14 +1540,14 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
             {activeTab === "tokens" && (
               <div className="grid lg:grid-cols-2">
                 <div
-                  className="border-b p-6 lg:border-b-0 lg:border-r"
+                  className="min-w-0 border-b p-4 sm:p-6 lg:border-b-0 lg:border-r"
                   style={{ borderColor: "var(--nr-rule)" }}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-base font-bold">
                       Native OP_GROUP &amp; NFT Scanner
                     </h2>
-                    <span className="font-mono text-[11px] font-semibold" style={{ color: "var(--nr-pine)" }}>
+                    <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold" style={{ color: "var(--nr-pine)" }}>
                       {snapshot.tokens.activeTokenCount} ACTIVE
                     </span>
                   </div>
@@ -1620,35 +1585,35 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                 </div>
 
                 {/* Dynamic USD Tiers & Whale Alert Webhook */}
-                <div className="p-6">
-                  <div className="flex items-center justify-between">
+                <div className="min-w-0 p-4 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-base font-bold">
                       Dynamic USD Tiers &amp; Whale Webhooks
                     </h2>
-                    <span className="font-mono text-[11px] font-semibold" style={{ color: "var(--nr-signal)" }}>
+                    <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold" style={{ color: "var(--nr-signal)" }}>
                       {gateway.activeWebhooks} ACTIVE HOOKS
                     </span>
                   </div>
 
                   <div
-                    className="mt-3 grid grid-cols-3 border font-mono text-xs tabular-nums"
+                    className="mt-3 grid grid-cols-1 border font-mono text-xs tabular-nums sm:grid-cols-3"
                     style={{ borderColor: "var(--nr-rule)", background: "var(--nr-canvas)" }}
                   >
-                    <div className="border-r p-2.5" style={{ borderColor: "var(--nr-rule)" }}>
+                    <div className="flex items-center justify-between border-b p-2.5 sm:block sm:border-b-0 sm:border-r" style={{ borderColor: "var(--nr-rule)" }}>
                       <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/pulse · $0.001</div>
-                      <div className="mt-1 font-semibold">
+                      <div className="font-semibold sm:mt-1">
                         {inv.dynamic_usd_preview_nexa.tier_pulse_001.toLocaleString()} NEXA
                       </div>
                     </div>
-                    <div className="border-r p-2.5" style={{ borderColor: "var(--nr-rule)" }}>
+                    <div className="flex items-center justify-between border-b p-2.5 sm:block sm:border-b-0 sm:border-r" style={{ borderColor: "var(--nr-rule)" }}>
                       <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/data · $0.005</div>
-                      <div className="mt-1 font-semibold" style={{ color: "var(--nr-pine)" }}>
+                      <div className="font-semibold sm:mt-1" style={{ color: "var(--nr-pine)" }}>
                         {inv.dynamic_usd_preview_nexa.tier_data_005.toLocaleString()} NEXA
                       </div>
                     </div>
-                    <div className="p-2.5">
+                    <div className="flex items-center justify-between p-2.5 sm:block">
                       <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/hook · $0.025</div>
-                      <div className="mt-1 font-semibold" style={{ color: "var(--nr-signal)" }}>
+                      <div className="font-semibold sm:mt-1" style={{ color: "var(--nr-signal)" }}>
                         {inv.dynamic_usd_preview_nexa.tier_webhook_025.toLocaleString()} NEXA
                       </div>
                     </div>
@@ -1662,12 +1627,12 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                       className="w-full border px-3 py-2 font-mono text-xs focus:outline-none"
                       style={{ borderColor: "var(--nr-rule-strong)", background: "var(--nr-canvas)" }}
                     />
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <input
                         type="number"
                         value={hookMinNexa}
                         onChange={(e) => setHookMinNexa(e.target.value)}
-                        className="border px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full border px-3 py-2 font-mono text-xs focus:outline-none"
                         style={{ borderColor: "var(--nr-rule)", background: "var(--nr-canvas)" }}
                       />
                       <select
@@ -1675,7 +1640,7 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                         onChange={(e) =>
                           setHookEvent(e.target.value as "all" | "whale_alert" | "token_activity")
                         }
-                        className="border px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full border px-3 py-2 font-mono text-xs focus:outline-none"
                         style={{ borderColor: "var(--nr-rule)", background: "var(--nr-canvas)" }}
                       >
                         <option value="all">Whales + Tokens</option>
@@ -1683,13 +1648,13 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
                         <option value="token_activity">Tokens Only</option>
                       </select>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={hookTxid}
                         onChange={(e) => setHookTxid(e.target.value)}
                         placeholder="X-Payment-TxId (64-char hex)"
-                        className="flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full flex-1 border px-3 py-2 font-mono text-xs focus:outline-none"
                         style={{ borderColor: "var(--nr-rule)", background: "var(--nr-canvas)" }}
                       />
                       <button

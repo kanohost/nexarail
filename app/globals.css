@@ -1,28 +1,6 @@
 @import "tailwindcss";
 
 :root {
-  --nr-canvas: #f4f2ec;
-  --nr-surface: #faf9f5;
-  --nr-surface-alt: #ece9df;
-  --nr-ink: #111113;
-  --nr-ink-2: #52504a;
-  --nr-ink-3: #7a776f;
-  --nr-rule: #d4cfc3;
-  --nr-rule-strong: #18181b;
-  --nr-signal: #d9381e;
-  --nr-signal-soft: rgba(217, 56, 30, 0.1);
-  --nr-pine: #0b7a53;
-  --nr-pine-soft: rgba(11, 122, 83, 0.11);
-  --nr-amber: #a16207;
-  --nr-amber-soft: rgba(161, 98, 7, 0.12);
-  --nr-term-bg: #141416;
-  --nr-term-sf: #1b1b1f;
-  --nr-term-ink: #edeae2;
-  --nr-term-muted: #98958d;
-  --nr-term-rule: #2c2c31;
-}
-
-html[data-theme="carbon"] {
   --nr-canvas: #111113;
   --nr-surface: #17171a;
   --nr-surface-alt: #1e1e22;
@@ -59,12 +37,14 @@ html[data-theme="carbon"] {
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
   background-color: var(--nr-canvas);
   color: var(--nr-ink);
 }
 
 body {
   margin: 0;
+  overflow-x: clip;
   background-color: var(--nr-canvas);
   color: var(--nr-ink);
   font-family: var(--font-sans);

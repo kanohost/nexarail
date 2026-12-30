@@ -51,6 +51,7 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${ibmPlexSans.variable} ${archivo.variable} ${ibmPlexMono.variable}`}
+      style={{ colorScheme: "dark" }}
     >
       <body className="min-h-screen antialiased">
         {children}
