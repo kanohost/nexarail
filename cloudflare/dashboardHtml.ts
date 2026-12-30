@@ -443,13 +443,15 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
 <style>
 :root{--bg:#06090d;--sf:#0c1118;--sf2:#080c12;--bd:rgba(255,255,255,.075);--bd2:rgba(255,255,255,.14);--tx1:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;--em:#10b981;--gold:#f59e0b;--sky:#38bdf8}
 *{box-sizing:border-box}
+html{color-scheme:dark;scrollbar-color:rgba(148,163,184,.28) transparent}
 html,body{margin:0;padding:0;background:radial-gradient(ellipse 85% 45% at 50% -12%,rgba(16,185,129,.11),transparent 60%),var(--bg);color:var(--tx1);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .fd{font-family:"Space Grotesk",Inter,sans-serif}
 .fm{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 a{color:inherit;text-decoration:none}
 .wrap{max-width:1260px;margin:0 auto;padding:0 1.25rem}
 .ticker{background:#040608;border-bottom:1px solid rgba(255,255,255,.06);font-size:11px;color:var(--tx2)}
-.tkin{display:flex;align-items:center;gap:1.1rem;padding:.5rem 1.25rem;overflow-x:auto;white-space:nowrap}
+.tkin{display:flex;align-items:center;gap:.82rem;padding:.5rem 1.25rem;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.tkin::-webkit-scrollbar{display:none}
 .dot{width:6px;height:6px;border-radius:999px;background:#34d399;display:inline-block}
 header{position:sticky;top:0;z-index:30;background:rgba(6,9,13,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--bd)}
 .hdr{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.25rem}

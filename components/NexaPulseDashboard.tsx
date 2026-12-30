@@ -763,6 +763,7 @@ export function NexaPulseDashboard({
           <div className="mt-4">
             <svg
               viewBox={`0 0 ${chart.width} ${chart.height}`}
+              preserveAspectRatio="none"
               className="h-[185px] w-full overflow-visible"
               onMouseLeave={() => setHoverIdx(null)}
               onMouseMove={(e) => {
@@ -797,6 +798,7 @@ export function NexaPulseDashboard({
                 fill="none"
                 stroke={isPositiveChange ? "#34d399" : "#fbbf24"}
                 strokeWidth="2.2"
+                vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
