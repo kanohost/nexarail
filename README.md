@@ -1,61 +1,45 @@
-# NexaPulse — Hybrid dApp & HTTP 402 AI Micropayment Gateway (Nexa Blockchain)
+# NexaPulse
 
-**Live Gateway:** https://nexapulse.kanohost.com  
-**Agent Discovery:** https://nexapulse.kanohost.com/llms.txt · https://nexapulse.kanohost.com/openapi.json
+Global **Nexa Layer-1 Intelligence Platform & HTTP 402 AI Micropayment Gateway** (`x402-nexa-0conf`).
 
-NexaPulse is a production-ready dual-purpose Web3 platform on the **Nexa Layer-1 Blockchain**:
+- **Live Gateway:** https://nexapulse.kanohost.com
+- **AI Discovery:** `/llms.txt` · `/openapi.json` · `/.well-known/ai-plugin.json`
+- **Protocol:** `x402-nexa-0conf` (0-conf mempool verification via Nexa Rostrum + replay guard across both `txid` and `txidem`)
 
-1. **Human Web Dashboard (Free Tier):** Live NEXA/USD & NEXA/NGN spot telemetry, real-time Nexa block/mempool/hashrate stats via Rostrum, **live on-chain Whale Alerts** (scanned directly across recent blocks & mempool), and a **Nigerian USD/NGN P2P FX Desk & Converter** backed by a 5-minute TTL cache.
-2. **AI Agent Micropayment API (`GET /api/v1/data` & `/api/v1/pulse`):** Protected by an **HTTP 402 Payment Required** middleware (`x402-nexa-0conf`) with instant **0-conf Rostrum verification**, `libnexa-ts` output verification, and single-use replay protection (`used_txids` covering both `txid` and `txidem`).
-3. **Autonomous AI Agent & Native MCP Server:** Includes a ready-to-run `libnexa-ts` Auto-Pay Agent (`agent/autopay-agent.mjs`) and a stdio **Model Context Protocol (MCP)** server (`mcp/nexapulse-mcp.mjs`) for Claude Desktop, Cursor, and Antigravity.
+## What It Provides
 
----
+### Free Human Dashboard
+- **Global Market Telemetry:** Live `NEXA/USD` & `NEXA/BTC` spot pricing, 24h delta, volume, market cap, and interactive 24h area chart.
+- **On-Chain Whale Alerts:** Live mainnet UTXO transfers & coinbase payouts scanned directly from Rostrum across recent blocks and mempool.
+- **Block Throughput & Mempool Tape:** Real-time block intervals, tx density, byte footprint, difficulty, hashrate (TH/s), relay fee, and mempool velocity.
+- **Native Token & Group Scanner:** Scans `OP_GROUP` / NFT outputs enriched with Rostrum `token.genesis.info`.
+- **Dynamic USD Pricing & Whale Webhooks:** Live `$0.001 / $0.005 / $0.025` USD-to-NEXA tier previews and HTTPS webhook alert subscriptions.
+- **Interactive HTTP 402 Playground:** Test `/api/v1/data`, `/api/v1/pulse`, `/api/v1/mempool`, and `/api/v1/tokens` directly in the browser.
 
-## Quick Start (Local Next.js + SQLite/LibSQL)
+### Paid AI Agent Endpoints (HTTP 402)
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/api/v1/data` | `GET` | Full global intelligence snapshot |
+| `/api/v1/pulse` | `GET` | Compact low-latency USD/BTC & chain pulse |
+| `/api/v1/mempool` | `GET` | Mempool fee histogram, txids & block throughput |
+| `/api/v1/tokens` | `GET` | Live Nexa native token / group activity feed |
+| `/api/v1/webhooks` | `POST` | Register SSRF-safe HTTPS whale/token alert webhook |
 
+## Dynamic USD-Pegged Pricing
+Set `NEXA_PRICE_USD=0.005` in your environment (or Cloudflare Worker variables) to automatically peg API calls to USD using the live cached `NEXA/USD` spot price. Leave unset to use fixed `NEXA_PAYMENT_AMOUNT` (default `100` NEXA).
+
+## Local Development
 ```bash
-cp .env.example .env
-# Edit .env and set MERCHANT_NEXA_ADDRESS to your Wally Wallet or Otoplo CashAddr
 npm install
+cp .env.example .env
+# Set MERCHANT_NEXA_ADDRESS to your Wally or Otoplo mainnet address
 npm run dev
 ```
 
-## Run the Autonomous AI Agent (Dry-Run or Live 0-Conf Payment)
+## Autonomous AI Agent & MCP Server
+- **Auto-Paying Agent:** `npm run agent:dry-run` (`agent/autopay-agent.mjs`)
+- **MCP Server:** `node mcp/nexapulse-mcp.mjs`
 
-```bash
-# Safe dry-run: discovers /llms.txt, parses live HTTP 402 invoice, builds signed libnexa-ts tx (no broadcast)
-npm run agent:dry-run
-
-# Live autonomous payment using a funded Nexa WIF private key
-NEXA_AGENT_WIF="<your_nexa_wif>" npm run agent:pay
-```
-
-## Connect via Model Context Protocol (MCP)
-
-Add to Claude Desktop, Cursor, or Antigravity MCP config:
-
-```json
-{
-  "mcpServers": {
-    "nexapulse": {
-      "command": "node",
-      "args": ["/path/to/nexapulse/mcp/nexapulse-mcp.mjs"],
-      "env": {
-        "NEXAPULSE_URL": "https://nexapulse.kanohost.com",
-        "NEXA_AGENT_WIF": ""
-      }
-    }
-  }
-}
-```
-
-Tools provided: `get_nexa_public_stats`, `get_nexa_402_invoice`, `fetch_paid_nexa_pulse`, and `autopay_nexa_pulse`.
-
----
-
-## Deployment Options
-
-- **Cloudflare Workers + D1 (Zero-Cost Edge):** Edge adapter in [`cloudflare/worker.ts`](cloudflare/worker.ts) using `cloudflare:sockets` Rostrum TLS + Cloudflare D1.
-- **Bunny.net Magic Containers (Docker / Node.js):** Production multi-stage [`Dockerfile`](Dockerfile) + [`bunny.jsonc`](bunny.jsonc) ready for global Anycast deployment.
-
-See [`docs/CUSTOM_DOMAIN_AND_PRICING.md`](docs/CUSTOM_DOMAIN_AND_PRICING.md) for custom domain & dynamic USD pricing instructions, and [`docs/LAUNCH_KIT.md`](docs/LAUNCH_KIT.md) for Nexa Forum & MCP directory launch materials.
+## Deployment
+- **Cloudflare Workers + D1:** `cloudflare/worker.ts` + `cloudflare/dashboardHtml.ts`
+- **Bunny.net Magic Containers / Docker:** `Dockerfile` + `bunny.jsonc`

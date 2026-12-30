@@ -1,74 +1,26 @@
-# NexaPulse — AI Agent Micropayment API Gateway (Nexa Blockchain)
+# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Micropayment Gateway
 
-> Real-time Nexa blockchain telemetry, whale transaction alerts, and USD/NGN P2P FX benchmarks served in <100ms via 5-minute edge caching and gated by instant 0-conf NEXA micropayments (HTTP 402).
+> Real-time Nexa Layer-1 market telemetry (USD/BTC), on-chain whale alerts, block throughput,
+> mempool sniper feeds, native OP_GROUP/NFT token scanning, and custom HTTPS whale webhooks.
+> Pay-per-call via HTTP 402 (`x402-nexa-0conf`) with instant 0-conf Rostrum verification.
 
-## Overview
-- **Service Name:** NexaPulse
-- **Primary Paid Endpoint:** `GET /api/v1/data` (alias: `GET /api/v1/pulse`)
-- **Free Human Dashboard:** `GET /` (public telemetry mirror: `GET /api/public/stats`)
-- **OpenAPI Specification:** `/openapi.json`
-- **AI Plugin / MCP Manifest:** `/.well-known/ai-plugin.json`
-- **Health Endpoint:** `GET /api/health`
+## Paid AI Agent Endpoints (HTTP 402 Protected)
+- `GET /api/v1/data` — Full global snapshot (USD/BTC market, PoW, block throughput, mempool, native tokens, whale alerts)
+- `GET /api/v1/pulse` — Compact low-latency USD/BTC + block tip + mempool pulse
+- `GET /api/v1/mempool` — Live mempool sniper feed (fee histogram, txids, block intervals, top flows)
+- `GET /api/v1/tokens` — Live Nexa OP_GROUP / NFT token transfer scanner (enriched via `token.genesis.info`)
+- `POST /api/v1/webhooks` — Register a custom HTTPS webhook for automated whale & token alerts
 
-## Payment Protocol (`x402-nexa-0conf`)
-NexaPulse uses an autonomous HTTP 402 Payment Required flow settled natively on the Nexa Layer-1 blockchain with instant 0-confirmation mempool verification via Rostrum (Electrum over WebSockets).
+## Free Discovery & Health Endpoints
+- `GET /api/public/stats` — Free cached dashboard snapshot
+- `GET /api/v1/webhooks` — Webhook registration schema & active subscriber count
+- `GET /api/health` — Health status, cache mode, and cache age
+- `GET /openapi.json` — OpenAPI 3.1 schema
+- `GET /.well-known/ai-plugin.json` — AI plugin discovery manifest
 
-### Step 1: Request Without Payment to Receive Invoice
-Send an unauthenticated request:
-```http
-GET /api/v1/data HTTP/1.1
-Accept: application/json
-```
-
-The gateway responds with **HTTP 402 Payment Required** and the following headers + JSON body:
-- Header `X-Payment-Protocol: x402-nexa-0conf`
-- Header `X-Payment-Chain: nexa`
-- Header `X-Payment-Network: mainnet`
-- Header `X-Payment-Recipient: <merchant_nexa_cashaddr>`
-- Header `X-Payment-Amount-Nexa: 100`
-- Header `X-Payment-Amount-Satoshis: 10000`
-- Header `WWW-Authenticate: Nexa402 realm="NexaPulse", chain="nexa", network="mainnet", recipient="<merchant_nexa_cashaddr>", amount="100", protocol="x402-nexa-0conf"`
-
-JSON response body:
-```json
-{
-  "error": "payment_required",
-  "message": "Send at least 100 NEXA to the recipient address and retry with the X-Payment-TxId header.",
-  "payment": {
-    "chain": "nexa",
-    "network": "mainnet",
-    "recipient_address": "<merchant_nexa_cashaddr>",
-    "amount_nexa": "100",
-    "amount_satoshis": 10000,
-    "payment_protocol": "x402-nexa-0conf",
-    "confirmations_required": 0,
-    "header_name": "X-Payment-TxId"
-  }
-}
-```
-
-### Step 2: Broadcast NEXA Micropayment
-Using `libnexa-ts` (or any Nexa wallet/RPC), construct, sign, and broadcast a transaction paying `>= amount_nexa` NEXA (`1 NEXA = 100 satoshis`) to `recipient_address`.
-
-### Step 3: Retry With `X-Payment-TxId`
-Immediately (0-conf accepted, typically <1s after broadcast) retry the request with the 64-character hex transaction ID (or Nexa txidem):
-```http
-GET /api/v1/data HTTP/1.1
-Accept: application/json
-X-Payment-TxId: <64-char-hex-txid>
-```
-
-The gateway verifies the transaction live against Nexa Rostrum servers, validates the output script/address and amount using `libnexa-ts`, records the `txid` in its `used_txids` replay-protection ledger, and returns **HTTP 200 OK** with the full structured dataset.
-
-## Replay Protection & Errors
-- Each `txid` is single-use. Reusing a previously consumed `txid` returns `409 Conflict` (`error: "txid_already_used"`).
-- Malformed transaction IDs return `400 Bad Request` (`error: "invalid_txid_format"`).
-- Transactions not found in mempool/blockchain or paying insufficient NEXA to the merchant address return `402 Payment Required` with diagnostic details.
-
-## Returned Data Schema (`200 OK`)
-- `market`: Live NEXA price in USD & NGN, 24h change %, 24h volume, market cap, circulating supply.
-- `network`: Block height, block hash, mempool transaction count, estimated fee rate, network hashrate estimate, active Rostrum node.
-- `whales`: Recent high-value NEXA transactions with txid, amount (NEXA & USD), type, and timestamp.
-- `p2p_rates`: USD/NGN P2P market benchmark (buy/sell/mid spread), CBN/official reference rate, P2P premium %, and derived NEXA/NGN conversion.
-- `cache`: TTL metadata (`cached_at`, `expires_at`, `age_seconds`, `source`).
-- `payment_receipt`: Verified `txid`, paid NEXA amount, confirmations (`0` for mempool 0-conf), and verification latency in milliseconds.
+## Payment Protocol: `x402-nexa-0conf`
+1. Call any paid endpoint without `X-Payment-TxId` to receive `HTTP 402 Payment Required`.
+2. Read `payment.recipient_address`, `payment.amount_nexa`, `payment.amount_usd_estimate`, and `payment.pricing_mode`.
+3. Broadcast the NEXA payment to mainnet via Rostrum (`wss://electrum.nexa.org:20004`).
+4. Immediately retry the request with `X-Payment-TxId: <64-char-hex-txid-or-txidem>`.
+5. 0-conf mempool transactions are accepted in under 1 second. Replay attacks are permanently blocked across both `txid` and `txidem`.

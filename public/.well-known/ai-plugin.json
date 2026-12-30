@@ -1,24 +1,22 @@
 {
   "schema_version": "v1",
-  "name_for_human": "NexaPulse Gateway",
-  "name_for_model": "nexapulse",
-  "description_for_human": "Real-time Nexa blockchain telemetry, whale alerts, and USD/NGN P2P FX benchmarks powered by instant 0-conf NEXA micropayments.",
-  "description_for_model": "Fetch live cached Nexa market prices (USD & NGN), network stats (block height, mempool count, hashrate), whale transaction alerts, and Nigerian USD/NGN P2P exchange rates. Calls to GET /api/v1/data (or /api/v1/pulse) return HTTP 402 Payment Required with a Nexa CashAddr and NEXA amount; broadcast a Nexa transaction and retry with header X-Payment-TxId for instant 0-conf verification.",
+  "name_for_human": "NexaPulse",
+  "name_for_model": "nexapulse_global_x402",
+  "description_for_human": "Global Nexa Layer-1 intelligence API (USD/BTC, whales, mempool, native tokens, webhooks) with HTTP 402 0-conf NEXA micropayments.",
+  "description_for_model": "Query global Nexa market pricing (USD/BTC), whale alerts, block throughput, mempool fee histograms, native token/group activity, and subscribe to HTTPS whale webhooks via HTTP 402 (x402-nexa-0conf). Probe any paid endpoint to read payment.recipient_address and payment.amount_nexa, broadcast on Nexa mainnet, and retry with X-Payment-TxId.",
   "auth": {
     "type": "none"
   },
   "api": {
     "type": "openapi",
-    "url": "/openapi.json"
+    "url": "https://nexapulse.kanohost.com/openapi.json"
   },
   "payment": {
     "protocol": "x402-nexa-0conf",
     "chain": "nexa",
     "network": "mainnet",
     "header": "X-Payment-TxId",
-    "llms_txt": "/llms.txt"
-  },
-  "logo_url": "/favicon.ico",
-  "contact_email": "api@nexapulse.io",
-  "legal_info_url": "/llms.txt"
+    "confirmations_required": 0,
+    "llms_txt": "https://nexapulse.kanohost.com/llms.txt"
+  }
 }

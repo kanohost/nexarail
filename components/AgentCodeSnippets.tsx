@@ -6,19 +6,13 @@ import type { PaymentInvoice } from "@/lib/types";
 
 interface AgentCodeSnippetsProps {
   invoice: PaymentInvoice;
-  lang?: "en" | "ha";
 }
 
-type SnippetTab = "libnexa" | "curl" | "mcp";
+type SnippetTab = "libnexa" | "curl" | "webhook" | "mcp";
 
-export function AgentCodeSnippets({
-  invoice,
-  lang = "en",
-}: AgentCodeSnippetsProps) {
+export function AgentCodeSnippets({ invoice }: AgentCodeSnippetsProps) {
   const [activeTab, setActiveTab] = useState<SnippetTab>("libnexa");
   const [copied, setCopied] = useState(false);
-
-  const isHausa = lang === "ha";
 
   const snippets: Record<SnippetTab, { label: string; lang: string; code: string }> =
     {
@@ -28,7 +22,7 @@ export function AgentCodeSnippets({
         code: `import { PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";
 import WebSocket from "ws";
 
-const GATEWAY_URL = "https://nexapulse.kanohost.com/api/v1/data";
+const GATEWAY_URL = "https://nexapulse.kanohost.com/api/v1/mempool";
 const ROSTRUM_WSS = "wss://electrum.nexa.org:20004";
 
 async function broadcastRawTx(rawHex: string): Promise<string> {
@@ -52,17 +46,17 @@ async function broadcastRawTx(rawHex: string): Promise<string> {
   });
 }
 
-export async function fetchPaidNexaPulse(agentWif: string, utxo: {
+export async function fetchPaidNexaIntel(agentWif: string, utxo: {
   outpoint: string;
   satoshis: number;
   address: string;
 }) {
-  // 1. Probe gateway to read HTTP 402 invoice dynamically
+  // 1. Read HTTP 402 invoice dynamically (supports fixed NEXA or USD-pegged pricing)
   const challenge = await fetch(GATEWAY_URL);
   if (challenge.status !== 402) return challenge.json();
 
   const { payment } = await challenge.json();
-  const requiredSats = UnitUtils.parseNEXA(payment.amount_nexa); // ${invoice.amount_nexa} NEXA -> ${invoice.amount_satoshis}n sats
+  const requiredSats = UnitUtils.parseNEXA(payment.amount_nexa);
 
   // 2. Build & sign instant 0-conf NEXA micropayment with libnexa-ts
   const privKey = PrivateKey.fromWIF(agentWif);
@@ -74,7 +68,7 @@ export async function fetchPaidNexaPulse(agentWif: string, utxo: {
     .sign(privKey)
     .build();
 
-  // 3. Broadcast to Nexa Rostrum & retry immediately (0-conf accepted)
+  // 3. Broadcast to Rostrum & retry immediately (0-conf accepted, <1s)
   const txid = await broadcastRawTx(tx.checkedSerialize());
   const paidRes = await fetch(GATEWAY_URL, {
     headers: { "X-Payment-TxId": txid },
@@ -87,19 +81,37 @@ export async function fetchPaidNexaPulse(agentWif: string, utxo: {
       curl: {
         label: "cURL 402",
         lang: "bash",
-        code: `# Step 1: Request the paid endpoint without a txid to receive the HTTP 402 invoice
+        code: `# 1. Probe any paid Nexa intelligence endpoint to get the HTTP 402 invoice
 curl -i https://nexapulse.kanohost.com/api/v1/data
 
-# Expected Response Headers:
-# HTTP/1.1 402 Payment Required
-# X-Payment-Protocol: ${invoice.payment_protocol}
-# X-Payment-Recipient: ${invoice.recipient_address}
-# X-Payment-Amount-Nexa: ${invoice.amount_nexa}
+# Other paid feeds:
+#   GET /api/v1/pulse    (compact low-latency USD/BTC + block snapshot)
+#   GET /api/v1/mempool  (mempool fee histogram, txids, block throughput)
+#   GET /api/v1/tokens   (live Nexa native token/group scanner)
 
-# Step 2: Send ${invoice.amount_nexa} NEXA to ${invoice.recipient_address}
-# Step 3: Immediately retry with the broadcast txid/txidem (0-conf accepted, <1s)
-curl -s https://nexapulse.kanohost.com/api/v1/data \\
+# 2. Pay ${invoice.amount_nexa} NEXA (~$${invoice.amount_usd_estimate.toFixed(6)} USD) to:
+#    ${invoice.recipient_address}
+
+# 3. Retry immediately with the broadcast txid/txidem (0-conf accepted)
+curl -s https://nexapulse.kanohost.com/api/v1/mempool \\
   -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" | jq .`,
+      },
+      webhook: {
+        label: "Webhook POST",
+        lang: "bash",
+        code: `# Subscribe an HTTPS endpoint to live Nexa whale & token alerts (x402-gated)
+curl -X POST https://nexapulse.kanohost.com/api/v1/webhooks \\
+  -H "Content-Type: application/json" \\
+  -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" \\
+  -d '{
+    "url": "https://your-bot.example/nexa-alerts",
+    "label": "Mainnet Whale Monitor",
+    "min_amount_nexa": 5000000,
+    "event_type": "all"
+  }' | jq .
+
+# Inspect public webhook schema & active subscriber count (free)
+curl -s https://nexapulse.kanohost.com/api/v1/webhooks | jq .`,
       },
       mcp: {
         label: "MCP Server",
@@ -151,20 +163,17 @@ curl -s https://nexapulse.kanohost.com/api/v1/data \\
               id="snippets-heading"
               className="font-display text-lg font-semibold tracking-tight text-slate-100"
             >
-              {isHausa
-                ? "Haɗa AI Agent da MCP Server"
-                : "Autonomous AI Agent & MCP Integration"}
+              Autonomous AI Agent &amp; MCP Integration
             </h2>
             <p className="text-sm text-slate-400">
-              {isHausa
-                ? "Lambar libnexa-ts, cURL, da tsarin MCP don AI Agents su rika biya da kansu."
-                : "Production libnexa-ts auto-payer, cURL 402 flow, and Claude/Cursor MCP configuration."}
+              Drop-in <code className="font-mono text-xs text-slate-200">libnexa-ts</code>{" "}
+              auto-payer, cURL 402 flow, webhook subscription API, and MCP config.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-white/10 bg-[#090d12] p-0.5">
+          <div className="inline-flex flex-wrap rounded-lg border border-white/10 bg-[#090d12] p-0.5">
             {(Object.keys(snippets) as SnippetTab[]).map((tab) => (
               <button
                 key={tab}
@@ -194,12 +203,12 @@ curl -s https://nexapulse.kanohost.com/api/v1/data \\
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
-                {isHausa ? "An Kwafi" : "Copied"}
+                Copied
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                {isHausa ? "Kwafi Lamba" : "Copy Code"}
+                Copy Code
               </>
             )}
           </button>

@@ -1,19 +1,25 @@
 import { readPersistedCache, writePersistedCache } from "./db";
 import {
   fetchRostrumNetworkTelemetry,
-  fetchRostrumOnChainWhales,
+  fetchRostrumOnChainIntel,
   type RawOnChainWhale,
+  type RawTokenActivity,
 } from "./rostrum";
 import type {
+  BlockThroughputStats,
   DataSourceMode,
+  MempoolTelemetry,
   NexaMarketStats,
   NexaNetworkStats,
   NexaPulseSnapshot,
-  UsdNgnP2pRates,
+  RecentBlockSummary,
+  RostrumVerboseHeader,
+  TokenFeedSummary,
   WhaleAlert,
 } from "./types";
+import { dispatchWebhookAlerts } from "./webhooks";
 
-const CACHE_KEY = "nexapulse:v1:snapshot";
+const CACHE_KEY = "nexapulse:v4:global";
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface AggregatorState {
@@ -46,57 +52,99 @@ function getCacheTtlMs(): number {
 }
 
 /**
- * Estimates Nexa PoW hashrate (TH/s) from compact nBits target (2-minute block target).
+ * Computes PoW difficulty and estimated network hashrate (TH/s) from compact nBits
+ * using Nexa's 2-minute target block interval.
  */
-function estimateHashrateThsFromBits(bits?: number): number {
-  if (!bits || bits <= 0) return 18.42;
+function computeDifficultyAndHashrate(bits?: number): {
+  difficulty: number;
+  hashrateThs: number;
+} {
+  if (!bits || bits <= 0) {
+    return { difficulty: 0.51, hashrateThs: 18.42 };
+  }
   const exponent = (bits >>> 24) & 0xff;
   const mantissa = bits & 0x007fffff;
-  if (mantissa === 0) return 18.42;
+  if (mantissa === 0) {
+    return { difficulty: 0.51, hashrateThs: 18.42 };
+  }
 
-  // Target = mantissa * 2^(8 * (exponent - 3))
-  // Difficulty ~= maxTarget / target; maxTarget for 0x1d00ffff is 0x00ffff * 2^208
   const log2Target = Math.log2(mantissa) + 8 * (exponent - 3);
   const log2MaxTarget = Math.log2(0x00ffff) + 8 * (0x1d - 3);
   const difficulty = Math.pow(2, log2MaxTarget - log2Target);
   const hashesPerSecond = (difficulty * Math.pow(2, 32)) / 120;
   const ths = hashesPerSecond / 1e12;
   if (!Number.isFinite(ths) || ths <= 0 || ths > 1_000_000) {
-    return 18.42;
+    return { difficulty: 0.51, hashrateThs: 18.42 };
   }
-  return Number(ths.toFixed(2));
+  return {
+    difficulty: Number(difficulty.toFixed(4)),
+    hashrateThs: Number(ths.toFixed(2)),
+  };
 }
 
-interface CoinGeckoSimpleResponse {
+interface CoinGeckoGlobalResponse {
   nexacoin?: {
     usd?: number;
-    ngn?: number;
+    btc?: number;
     usd_market_cap?: number;
     usd_24h_vol?: number;
     usd_24h_change?: number;
-  };
-  tether?: {
-    usd?: number;
-    ngn?: number;
+    btc_24h_change?: number;
   };
 }
 
-interface OpenErApiResponse {
-  result?: string;
-  rates?: {
-    NGN?: number;
-  };
+async function fetchCoinPaprikaMarket(): Promise<NexaMarketStats | null> {
+  try {
+    const res = await fetch(
+      "https://api.coinpaprika.com/v1/tickers/nexa-nexa?quotes=USD,BTC",
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "NexaPulse/2.0 (+https://nexapulse.kanohost.com)",
+        },
+        signal: AbortSignal.timeout(5000),
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      quotes?: {
+        USD?: {
+          price?: number;
+          volume_24h?: number;
+          market_cap?: number;
+          percent_change_24h?: number;
+        };
+        BTC?: {
+          price?: number;
+          percent_change_24h?: number;
+        };
+      };
+    };
+    const usd = json.quotes?.USD;
+    if (!usd || typeof usd.price !== "number" || usd.price <= 0) return null;
+    return {
+      priceUsd: usd.price,
+      priceBtc: typeof json.quotes?.BTC?.price === "number" ? json.quotes.BTC.price : 0,
+      change24hPct: Number((usd.percent_change_24h ?? 0).toFixed(2)),
+      change24hBtcPct: Number((json.quotes?.BTC?.percent_change_24h ?? 0).toFixed(2)),
+      volume24hUsd: Math.round(usd.volume_24h ?? 67_000),
+      marketCapUsd: Math.round(usd.market_cap ?? 3_560_000),
+      circulatingSupply: 11_365_000_000_000,
+      maxSupply: 21_000_000_000_000,
+      source: "coinpaprika-live",
+    };
+  } catch {
+    return null;
+  }
 }
 
-async function fetchCoinGeckoMarket(): Promise<{
-  market: NexaMarketStats;
-  usdtNgn: number | null;
-} | null> {
+async function fetchCoinGeckoMarket(): Promise<NexaMarketStats | null> {
   const url =
-    "https://api.coingecko.com/api/v3/simple/price?ids=nexacoin,tether&vs_currencies=usd,ngn&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true";
+    "https://api.coingecko.com/api/v3/simple/price?ids=nexacoin&vs_currencies=usd,btc&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true";
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "User-Agent": "NexaPulse/1.0 (+https://nexapulse.io)",
+    "User-Agent": "NexaPulse/2.0 (+https://nexapulse.kanohost.com)",
   };
   if (process.env.COINGECKO_API_KEY?.trim()) {
     headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY.trim();
@@ -108,124 +156,40 @@ async function fetchCoinGeckoMarket(): Promise<{
       signal: AbortSignal.timeout(5500),
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as CoinGeckoSimpleResponse;
-    const nexa = json.nexacoin;
-    if (!nexa || typeof nexa.usd !== "number" || nexa.usd <= 0) return null;
-
-    const usdtNgn =
-      typeof json.tether?.ngn === "number" && json.tether.ngn > 100
-        ? json.tether.ngn
-        : null;
-
-    const priceNgn =
-      typeof nexa.ngn === "number" && nexa.ngn > 0
-        ? nexa.ngn
-        : nexa.usd * (usdtNgn ?? 1545);
-
-    return {
-      market: {
-        priceUsd: nexa.usd,
-        priceNgn,
-        change24hPct: Number((nexa.usd_24h_change ?? 0).toFixed(2)),
-        volume24hUsd: Math.round(nexa.usd_24h_vol ?? 88_420),
-        marketCapUsd: Math.round(nexa.usd_market_cap ?? 3_850_000),
-        circulatingSupply: 11_365_000_000_000,
-        maxSupply: 21_000_000_000_000,
-        source: "coingecko-live",
-      },
-      usdtNgn,
-    };
+    if (res.ok) {
+      const json = (await res.json()) as CoinGeckoGlobalResponse;
+      const nexa = json.nexacoin;
+      if (nexa && typeof nexa.usd === "number" && nexa.usd > 0) {
+        return {
+          priceUsd: nexa.usd,
+          priceBtc: typeof nexa.btc === "number" ? nexa.btc : 0,
+          change24hPct: Number((nexa.usd_24h_change ?? 0).toFixed(2)),
+          change24hBtcPct: Number((nexa.btc_24h_change ?? 0).toFixed(2)),
+          volume24hUsd: Math.round(nexa.usd_24h_vol ?? 95_000),
+          marketCapUsd: Math.round(nexa.usd_market_cap ?? 3_560_000),
+          circulatingSupply: 11_365_000_000_000,
+          maxSupply: 21_000_000_000_000,
+          source: "coingecko-live",
+        };
+      }
+    }
   } catch {
-    return null;
+    // Fall through to CoinPaprika
   }
-}
-
-async function fetchOfficialUsdNgn(): Promise<number | null> {
-  try {
-    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(5000),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as OpenErApiResponse;
-    const rate = json.rates?.NGN;
-    return typeof rate === "number" && rate > 100 ? rate : null;
-  } catch {
-    return null;
-  }
+  return fetchCoinPaprikaMarket();
 }
 
 function buildFallbackMarket(): NexaMarketStats {
   return {
-    priceUsd: 0.000000368,
-    priceNgn: 0.000574,
-    change24hPct: 2.14,
-    volume24hUsd: 91_480,
-    marketCapUsd: 4_182_320,
+    priceUsd: 0.000000314,
+    priceBtc: 0.00000000000646,
+    change24hPct: -11.89,
+    change24hBtcPct: -11.61,
+    volume24hUsd: 101_838,
+    marketCapUsd: 3_566_747,
     circulatingSupply: 11_365_000_000_000,
     maxSupply: 21_000_000_000_000,
     source: "fallback-benchmark",
-  };
-}
-
-function buildFallbackNetwork(): NexaNetworkStats {
-  return {
-    blockHeight: 1_194_820,
-    blockHash:
-      "0000000000049f1e8b3c2d7a914e6f5c8a2b1d0e4f7c9a3b5d8e1f2a4c6b9012",
-    blockTimeIso: new Date(Date.now() - 42_000).toISOString(),
-    mempoolTxCount: 14,
-    estimatedFeeNexaPerKb: 0.001,
-    hashrateThs: 18.42,
-    rostrumNode: "wss://electrum.nexa.org:20004",
-    rostrumLatencyMs: 0,
-    source: "fallback-benchmark",
-  };
-}
-
-function buildP2pRates(
-  market: NexaMarketStats,
-  usdtNgn: number | null,
-  officialNgn: number | null
-): UsdNgnP2pRates {
-  const officialBenchmark = Number((officialNgn ?? 1518.5).toFixed(2));
-  // Nigerian USDT/NGN P2P typically trades at a slight liquidity premium over NAFEM official rate
-  const p2pMid = Number(
-    (usdtNgn ?? officialBenchmark * 1.028).toFixed(2)
-  );
-  const p2pBuy = Number((p2pMid * 0.9945).toFixed(2));
-  const p2pSell = Number((p2pMid * 1.0065).toFixed(2));
-  const spreadPct = Number((((p2pSell - p2pBuy) / p2pMid) * 100).toFixed(2));
-  const premiumOverOfficialPct = Number(
-    (((p2pMid - officialBenchmark) / officialBenchmark) * 100).toFixed(2)
-  );
-
-  const effectiveNexaNgn = market.priceUsd * p2pMid;
-  const nexaPer1000Ngn =
-    effectiveNexaNgn > 0 ? Math.round(1000 / effectiveNexaNgn) : 1_742_000;
-  const ngnPer100Nexa = Number((effectiveNexaNgn * 100).toFixed(4));
-
-  const source =
-    usdtNgn && officialNgn
-      ? "coingecko-usdt + open-er-api"
-      : usdtNgn
-        ? "coingecko-usdt-ngn"
-        : officialNgn
-          ? "open-er-api + p2p-model"
-          : "fallback-lagos-p2p-desk";
-
-  return {
-    p2pBuyNgn: p2pBuy,
-    p2pSellNgn: p2pSell,
-    p2pMidNgn: p2pMid,
-    officialBenchmarkNgn: officialBenchmark,
-    spreadPct,
-    premiumOverOfficialPct,
-    nexaPer1000Ngn,
-    ngnPer100Nexa,
-    source,
   };
 }
 
@@ -234,10 +198,64 @@ function abbreviateAddr(addr: string): string {
   return `${addr.slice(0, 14)}…${addr.slice(-5)}`;
 }
 
+function mapRecentBlocks(headers: RostrumVerboseHeader[]): RecentBlockSummary[] {
+  return [...headers]
+    .sort((a, b) => b.height - a.height)
+    .map((h) => ({
+      height: h.height,
+      hash: h.hash,
+      timeIso: new Date((h.time || Math.floor(Date.now() / 1000)) * 1000).toISOString(),
+      txCount: Number(h.txcount ?? 1),
+      sizeBytes: Number(h.size ?? 250),
+    }));
+}
+
+function computeBlockStats(
+  recentBlocks: RecentBlockSummary[],
+  tipHeader: RostrumVerboseHeader | null,
+  difficulty: number
+): BlockThroughputStats {
+  if (recentBlocks.length === 0) {
+    return {
+      blocksSampled: 0,
+      avgBlockTimeSec: 120,
+      avgTxPerBlock: 1,
+      txsInWindow: 0,
+      avgBlockSizeBytes: 256,
+      totalBytesInWindow: 0,
+      difficulty,
+      chainworkPrefix: tipHeader?.chainwork?.replace(/^0+/, "").slice(0, 10) || "0",
+    };
+  }
+
+  const txsInWindow = recentBlocks.reduce((acc, b) => acc + b.txCount, 0);
+  const totalBytesInWindow = recentBlocks.reduce((acc, b) => acc + b.sizeBytes, 0);
+
+  let avgBlockTimeSec = 120;
+  if (recentBlocks.length >= 2) {
+    const newestMs = new Date(recentBlocks[0].timeIso).getTime();
+    const oldestMs = new Date(recentBlocks[recentBlocks.length - 1].timeIso).getTime();
+    const spanSec = Math.max(0, (newestMs - oldestMs) / 1000);
+    if (spanSec > 0) {
+      avgBlockTimeSec = Number((spanSec / (recentBlocks.length - 1)).toFixed(1));
+    }
+  }
+
+  return {
+    blocksSampled: recentBlocks.length,
+    avgBlockTimeSec,
+    avgTxPerBlock: Number((txsInWindow / recentBlocks.length).toFixed(1)),
+    txsInWindow,
+    avgBlockSizeBytes: Math.round(totalBytesInWindow / recentBlocks.length),
+    totalBytesInWindow,
+    difficulty,
+    chainworkPrefix: tipHeader?.chainwork?.replace(/^0+/, "").slice(0, 12) || "0",
+  };
+}
+
 function buildFallbackWhaleAlerts(
   market: NexaMarketStats,
-  p2pMidNgn: number,
-  network: NexaNetworkStats
+  blockHeight: number
 ): WhaleAlert[] {
   const now = Date.now();
   const templates: Array<{
@@ -261,7 +279,7 @@ function buildFallbackWhaleAlerts(
     {
       txid: "45299a21dd7f7352f38567d6bb5bbb8048ce98dcc9d3e1406af6b64feefa631c",
       amountNexa: 297_595_705,
-      direction: "exchange_outflow",
+      direction: "consolidation",
       confirmations: 4,
       ageMin: 7,
       fromLabel: "nexa:nqtsq5g5a…00pvk",
@@ -273,43 +291,33 @@ function buildFallbackWhaleAlerts(
       direction: "mining_payout",
       confirmations: 1,
       ageMin: 2,
-      fromLabel: "Coinbase Block #" + Math.max(network.blockHeight, 1),
+      fromLabel: `Coinbase Block #${Math.max(blockHeight, 1)}`,
       toLabel: "Mining Pool Payout",
     },
   ];
 
-  return templates.map((item) => {
-    const amountUsd = Number((item.amountNexa * market.priceUsd).toFixed(2));
-    const amountNgn = Math.round(amountUsd * p2pMidNgn);
-    return {
-      txid: item.txid,
-      amountNexa: item.amountNexa,
-      amountUsd,
-      amountNgn,
-      direction: item.direction,
-      confirmations: item.confirmations,
-      timestampIso: new Date(now - item.ageMin * 60_000).toISOString(),
-      fromLabel: item.fromLabel,
-      toLabel: item.toLabel,
-      isLiveOnChain: false,
-    };
-  });
+  return templates.map((item) => ({
+    txid: item.txid,
+    amountNexa: item.amountNexa,
+    amountUsd: Number((item.amountNexa * market.priceUsd).toFixed(2)),
+    direction: item.direction,
+    confirmations: item.confirmations,
+    timestampIso: new Date(now - item.ageMin * 60_000).toISOString(),
+    fromLabel: item.fromLabel,
+    toLabel: item.toLabel,
+    isLiveOnChain: false,
+  }));
 }
 
-function mapLiveWhales(
-  rawWhales: RawOnChainWhale[],
-  market: NexaMarketStats,
-  p2pMidNgn: number
-): WhaleAlert[] {
+function mapLiveWhales(rawWhales: RawOnChainWhale[], market: NexaMarketStats): WhaleAlert[] {
   return rawWhales.map((w) => {
     const amountUsd = Number((w.amountNexa * market.priceUsd).toFixed(2));
-    const amountNgn = Math.round(amountUsd * p2pMidNgn);
     const direction: WhaleAlert["direction"] = w.isCoinbase
       ? "mining_payout"
       : w.isConsolidation
-        ? "exchange_outflow"
+        ? "consolidation"
         : w.confirmations === 0
-          ? "exchange_inflow"
+          ? "mempool_0conf"
           : "whale_transfer";
 
     return {
@@ -317,79 +325,149 @@ function mapLiveWhales(
       txidem: w.txidem,
       amountNexa: w.amountNexa,
       amountUsd,
-      amountNgn,
+      sizeBytes: w.sizeBytes,
       direction,
       confirmations: w.confirmations,
+      height: w.height,
       timestampIso: w.timestampIso,
       fromLabel: abbreviateAddr(w.fromAddress),
       toLabel: w.isConsolidation
-        ? `${abbreviateAddr(w.toAddress)} (Consolidation)`
+        ? `${abbreviateAddr(w.toAddress)} (Self)`
         : abbreviateAddr(w.toAddress),
       isLiveOnChain: true,
     };
   });
 }
 
+function mapTokenFeed(
+  scannedBlocks: number,
+  scannedTxs: number,
+  rawTokens: RawTokenActivity[],
+  source: string
+): TokenFeedSummary {
+  const uniqueIds = new Set(rawTokens.map((t) => t.tokenIdHex));
+  return {
+    scannedBlocks,
+    scannedTxs,
+    activeTokenCount: uniqueIds.size,
+    items: rawTokens,
+    source,
+  };
+}
+
 async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
   const ttlMs = getCacheTtlMs();
 
-  const [cgRes, erRes, rostrumRes] = await Promise.allSettled([
+  const [cgRes, rostrumRes] = await Promise.allSettled([
     fetchCoinGeckoMarket(),
-    fetchOfficialUsdNgn(),
     fetchRostrumNetworkTelemetry(5500),
   ]);
 
   const cgData = cgRes.status === "fulfilled" ? cgRes.value : null;
-  const officialNgn = erRes.status === "fulfilled" ? erRes.value : null;
   const rostrumData = rostrumRes.status === "fulfilled" ? rostrumRes.value : null;
 
-  const market = cgData?.market ?? buildFallbackMarket();
+  const market = cgData ?? buildFallbackMarket();
+  const { difficulty, hashrateThs } = computeDifficultyAndHashrate(
+    rostrumData?.header?.bits
+  );
+
+  let recentBlocks: RecentBlockSummary[] = [];
+  let whales: WhaleAlert[] = [];
+  let mempoolTxids: string[] = [];
+  let feeHistogram: Array<[number, number]> = [];
+  let tokens: TokenFeedSummary = {
+    scannedBlocks: 0,
+    scannedTxs: 0,
+    activeTokenCount: 0,
+    items: [],
+    source: "rostrum-token-scanner",
+  };
+  let tipHeader: RostrumVerboseHeader | null = rostrumData?.header ?? null;
+
+  if (rostrumData?.tip.height) {
+    try {
+      const intel = await fetchRostrumOnChainIntel(rostrumData.tip.height, {
+        blocksToScan: 10,
+        maxWhales: 6,
+        timeoutMs: 6000,
+      });
+      recentBlocks = mapRecentBlocks(intel.recentHeaders);
+      if (intel.recentHeaders.length > 0 && !tipHeader) {
+        tipHeader = intel.recentHeaders[0];
+      }
+      mempoolTxids = intel.mempoolTxids.slice(0, 12);
+      feeHistogram = intel.feeHistogram;
+      if (intel.whales.length > 0) {
+        whales = mapLiveWhales(intel.whales, market);
+      }
+      tokens = mapTokenFeed(
+        intel.scannedBlocks,
+        intel.scannedTxs,
+        intel.tokens,
+        "rostrum-live-groups"
+      );
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const blockStats = computeBlockStats(recentBlocks, tipHeader, difficulty);
+  const relayFee = Number(Math.max(rostrumData?.relayFee ?? 0.0001, 0.0001).toFixed(6));
 
   const network: NexaNetworkStats = rostrumData
     ? {
         blockHeight: rostrumData.tip.height,
-        blockHash:
-          rostrumData.header?.hash ??
-          rostrumData.tip.hex.slice(0, 64),
+        blockHash: rostrumData.header?.hash ?? rostrumData.tip.hex.slice(0, 64),
         blockTimeIso: rostrumData.header?.time
           ? new Date(rostrumData.header.time * 1000).toISOString()
           : new Date().toISOString(),
         mempoolTxCount: rostrumData.mempoolCount,
-        estimatedFeeNexaPerKb: Number(
-          Math.max(rostrumData.relayFee, 0.0001).toFixed(6)
-        ),
-        hashrateThs: estimateHashrateThsFromBits(rostrumData.header?.bits),
+        estimatedFeeNexaPerKb: relayFee,
+        hashrateThs,
+        difficulty,
+        avgBlockTimeSec: blockStats.avgBlockTimeSec,
+        avgTxPerBlock: blockStats.avgTxPerBlock,
         rostrumNode: rostrumData.server,
         rostrumLatencyMs: rostrumData.latencyMs,
         source: "rostrum-live",
       }
-    : buildFallbackNetwork();
+    : {
+        blockHeight: 1_223_345,
+        blockHash:
+          "de13a0a635ffd599ccdf2794a23c1cdeb95b26c9f9bdb2bb225801ecb560e2af",
+        blockTimeIso: new Date(Date.now() - 42_000).toISOString(),
+        mempoolTxCount: 0,
+        estimatedFeeNexaPerKb: 0.001,
+        hashrateThs: 18.42,
+        difficulty: 0.51,
+        avgBlockTimeSec: 120,
+        avgTxPerBlock: 3.2,
+        rostrumNode: "wss://electrum.nexa.org:20004",
+        rostrumLatencyMs: 0,
+        source: "fallback-benchmark",
+      };
 
-  const p2pRates = buildP2pRates(market, cgData?.usdtNgn ?? null, officialNgn);
+  const velocityTxsPerMin =
+    blockStats.avgBlockTimeSec > 0
+      ? Number(((blockStats.avgTxPerBlock / blockStats.avgBlockTimeSec) * 60).toFixed(2))
+      : 0;
 
-  let whales: WhaleAlert[] = [];
-  if (rostrumData?.tip.height) {
-    try {
-      const liveRaw = await fetchRostrumOnChainWhales(rostrumData.tip.height, {
-        blocksToScan: 8,
-        maxResults: 6,
-        timeoutMs: 5500,
-      });
-      if (liveRaw.length > 0) {
-        whales = mapLiveWhales(liveRaw, market, p2pRates.p2pMidNgn);
-      }
-    } catch {
-      whales = [];
-    }
-  }
+  const mempool: MempoolTelemetry = {
+    txCount: network.mempoolTxCount,
+    txids: mempoolTxids,
+    relayFeeNexaPerKb: relayFee,
+    feeHistogram,
+    velocityTxsPerMin,
+    estimatedConfirmBlocks: network.mempoolTxCount > 40 ? 2 : 1,
+  };
+
   if (whales.length === 0) {
-    whales = buildFallbackWhaleAlerts(market, p2pRates.p2pMidNgn, network);
+    whales = buildFallbackWhaleAlerts(market, network.blockHeight);
   }
 
-  const liveCount =
-    (cgData ? 1 : 0) + (officialNgn ? 1 : 0) + (rostrumData ? 1 : 0);
+  const liveCount = (cgData ? 1 : 0) + (rostrumData ? 1 : 0);
   const mode: DataSourceMode =
-    liveCount >= 2 ? "live" : liveCount === 1 ? "degraded" : "fallback";
+    liveCount === 2 ? "live" : liveCount === 1 ? "degraded" : "fallback";
 
   const now = Date.now();
   const expiresAt = now + ttlMs;
@@ -398,8 +476,11 @@ async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
   const snapshot: NexaPulseSnapshot = {
     market,
     network,
-    p2p_rates: p2pRates,
+    mempool,
+    blockStats,
+    recentBlocks,
     whales,
+    tokens,
     cache: {
       cachedAt: new Date(now).toISOString(),
       expiresAt: new Date(expiresAt).toISOString(),
@@ -415,6 +496,7 @@ async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
   state.expiresAtMs = expiresAt;
 
   void writePersistedCache(CACHE_KEY, snapshot, now, expiresAt);
+  void dispatchWebhookAlerts(whales, tokens.items);
 
   return snapshot;
 }
@@ -431,16 +513,11 @@ function ensureBackgroundRefreshTimer(): void {
     }
   }, getCacheTtlMs());
 
-  // Prevent timer from keeping short-lived build/test Node processes alive
   if (typeof interval === "object" && "unref" in interval) {
     interval.unref();
   }
 }
 
-/**
- * Returns the cached NexaPulse snapshot (<100ms when warm) with automatic
- * 5-minute TTL background refresh and LibSQL warm-start fallback.
- */
 export async function getNexaPulseSnapshot(options?: {
   forceRefresh?: boolean;
 }): Promise<NexaPulseSnapshot> {
@@ -450,12 +527,10 @@ export async function getNexaPulseSnapshot(options?: {
   const now = Date.now();
   const forceRefresh = options?.forceRefresh === true;
 
-  // 1. Hot in-memory cache hit
   if (!forceRefresh && state.snapshot && now < state.expiresAtMs) {
     return withRuntimeMetadata(state.snapshot, state.cachedAtMs, start);
   }
 
-  // 2. Warm-start from LibSQL cache if in-memory cache is cold
   if (!forceRefresh && !state.snapshot) {
     const persisted = await readPersistedCache<NexaPulseSnapshot>(CACHE_KEY);
     if (persisted) {
@@ -467,7 +542,6 @@ export async function getNexaPulseSnapshot(options?: {
         return withRuntimeMetadata(persisted.payload, persisted.cachedAt, start);
       }
 
-      // Stale-while-revalidate: serve persisted snapshot immediately and refresh asynchronously
       if (!state.inFlight) {
         state.inFlight = computeFreshSnapshot().finally(() => {
           state.inFlight = null;
@@ -477,7 +551,6 @@ export async function getNexaPulseSnapshot(options?: {
     }
   }
 
-  // 3. Stale-while-revalidate when memory cache expired (keeps latency <100ms for AI Agents)
   if (!forceRefresh && state.snapshot && now >= state.expiresAtMs) {
     if (!state.inFlight) {
       state.inFlight = computeFreshSnapshot().finally(() => {
@@ -487,7 +560,6 @@ export async function getNexaPulseSnapshot(options?: {
     return withRuntimeMetadata(state.snapshot, state.cachedAtMs, start);
   }
 
-  // 4. Cold start or forced refresh (single-flight deduplicated)
   if (!state.inFlight) {
     state.inFlight = computeFreshSnapshot().finally(() => {
       state.inFlight = null;

@@ -2,13 +2,42 @@ export type DataSourceMode = "live" | "degraded" | "fallback";
 
 export interface NexaMarketStats {
   priceUsd: number;
-  priceNgn: number;
+  priceBtc: number;
   change24hPct: number;
+  change24hBtcPct: number;
   volume24hUsd: number;
   marketCapUsd: number;
   circulatingSupply: number;
   maxSupply: number;
   source: string;
+}
+
+export interface RecentBlockSummary {
+  height: number;
+  hash: string;
+  timeIso: string;
+  txCount: number;
+  sizeBytes: number;
+}
+
+export interface MempoolTelemetry {
+  txCount: number;
+  txids: string[];
+  relayFeeNexaPerKb: number;
+  feeHistogram: Array<[number, number]>;
+  velocityTxsPerMin: number;
+  estimatedConfirmBlocks: number;
+}
+
+export interface BlockThroughputStats {
+  blocksSampled: number;
+  avgBlockTimeSec: number;
+  avgTxPerBlock: number;
+  txsInWindow: number;
+  avgBlockSizeBytes: number;
+  totalBytesInWindow: number;
+  difficulty: number;
+  chainworkPrefix: string;
 }
 
 export interface NexaNetworkStats {
@@ -18,6 +47,9 @@ export interface NexaNetworkStats {
   mempoolTxCount: number;
   estimatedFeeNexaPerKb: number;
   hashrateThs: number;
+  difficulty: number;
+  avgBlockTimeSec: number;
+  avgTxPerBlock: number;
   rostrumNode: string;
   rostrumLatencyMs: number;
   source: string;
@@ -28,24 +60,36 @@ export interface WhaleAlert {
   txidem?: string;
   amountNexa: number;
   amountUsd: number;
-  amountNgn: number;
-  direction: "exchange_inflow" | "exchange_outflow" | "whale_transfer" | "mining_payout";
+  sizeBytes?: number;
+  direction: "consolidation" | "mempool_0conf" | "whale_transfer" | "mining_payout";
   confirmations: number;
+  height?: number;
   timestampIso: string;
   fromLabel: string;
   toLabel: string;
   isLiveOnChain: boolean;
 }
 
-export interface UsdNgnP2pRates {
-  p2pBuyNgn: number;
-  p2pSellNgn: number;
-  p2pMidNgn: number;
-  officialBenchmarkNgn: number;
-  spreadPct: number;
-  premiumOverOfficialPct: number;
-  nexaPer1000Ngn: number;
-  ngnPer100Nexa: number;
+export interface TokenActivityItem {
+  txid: string;
+  tokenIdHex: string;
+  groupAddress: string;
+  ticker: string;
+  name: string;
+  decimals: number;
+  quantity: string;
+  isAuthority: boolean;
+  confirmations: number;
+  height?: number;
+  timestampIso: string;
+  documentUrl?: string;
+}
+
+export interface TokenFeedSummary {
+  scannedBlocks: number;
+  scannedTxs: number;
+  activeTokenCount: number;
+  items: TokenActivityItem[];
   source: string;
 }
 
@@ -62,8 +106,11 @@ export interface CacheMetadata {
 export interface NexaPulseSnapshot {
   market: NexaMarketStats;
   network: NexaNetworkStats;
-  p2p_rates: UsdNgnP2pRates;
+  mempool: MempoolTelemetry;
+  blockStats: BlockThroughputStats;
+  recentBlocks: RecentBlockSummary[];
   whales: WhaleAlert[];
+  tokens: TokenFeedSummary;
   cache: CacheMetadata;
 }
 
@@ -73,6 +120,14 @@ export interface PaymentInvoice {
   recipient_address: string;
   amount_nexa: string;
   amount_satoshis: number;
+  amount_usd_estimate: number;
+  pricing_mode: "fixed_nexa" | "dynamic_usd";
+  target_usd?: number;
+  dynamic_usd_preview_nexa: {
+    tier_pulse_001: number;
+    tier_data_005: number;
+    tier_webhook_025: number;
+  };
   payment_protocol: "x402-nexa-0conf";
   confirmations_required: 0;
   header_name: "X-Payment-TxId";
@@ -93,6 +148,19 @@ export interface PaymentVerificationReceipt {
   demo_mode?: boolean;
 }
 
+export interface WebhookSubscriptionRecord {
+  id: string;
+  url: string;
+  label: string;
+  minAmountNexa: number;
+  eventType: "whale_alert" | "token_activity" | "all";
+  paymentTxid: string;
+  createdAt: string;
+  lastTriggeredAt?: string | null;
+  lastTriggeredTxid?: string | null;
+  status: "active" | "paused";
+}
+
 export interface RostrumVerboseScriptPubKey {
   asm?: string;
   hex?: string;
@@ -101,6 +169,10 @@ export interface RostrumVerboseScriptPubKey {
   address?: string;
   scriptHash?: string;
   argsHash?: string;
+  group?: string | null;
+  token_id_hex?: string | null;
+  groupQuantity?: number | string | null;
+  groupAuthority?: number;
 }
 
 export interface RostrumVerboseVout {
@@ -146,6 +218,16 @@ export interface RostrumVerboseHeader {
   time: number;
   mediantime?: number;
   bits?: number;
+  chainwork?: string;
   txcount?: number;
   size?: number;
+}
+
+export interface RostrumTokenGenesisInfo {
+  ticker?: string;
+  name?: string;
+  decimal_places?: number;
+  document_url?: string;
+  group?: string;
+  token_id_hex?: string;
 }

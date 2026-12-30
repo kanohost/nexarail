@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "NexaPulse — Nexa Market Telemetry & HTTP 402 AI Micropayment Gateway",
   description:
-    "Hybrid dApp and HTTP 402 AI Agent Micropayment API on the Nexa Blockchain. Live NEXA stats, whale alerts, and USD/NGN P2P FX benchmarks with instant 0-conf Rostrum settlement.",
+    "Global Nexa Layer-1 intelligence platform and HTTP 402 AI Agent micropayment gateway. Live NEXA/USD & BTC pricing, whale alerts, block throughput, mempool sniper feeds, native token scanning, and HTTPS whale webhooks with instant 0-conf Rostrum settlement.",
   keywords: [
     "Nexa",
     "NEXA",
@@ -32,7 +32,9 @@ export const metadata: Metadata = {
     "AI Agent Micropayments",
     "Rostrum",
     "0-conf",
-    "USD NGN P2P",
+    "Mempool Sniper",
+    "Nexa Tokens",
+    "Whale Alerts",
     "libnexa-ts",
   ],
 };

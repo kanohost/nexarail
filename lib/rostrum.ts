@@ -334,6 +334,7 @@ export interface RawOnChainWhale {
   txid: string;
   txidem?: string;
   amountNexa: number;
+  sizeBytes?: number;
   isCoinbase: boolean;
   isConsolidation: boolean;
   confirmations: number;
@@ -343,26 +344,53 @@ export interface RawOnChainWhale {
   toAddress: string;
 }
 
+export interface RawTokenActivity {
+  txid: string;
+  tokenIdHex: string;
+  groupAddress: string;
+  ticker: string;
+  name: string;
+  decimals: number;
+  quantity: string;
+  isAuthority: boolean;
+  confirmations: number;
+  height?: number;
+  timestampIso: string;
+  documentUrl?: string;
+}
+
+export interface RostrumOnChainIntel {
+  recentHeaders: RostrumVerboseHeader[];
+  mempoolTxids: string[];
+  feeHistogram: Array<[number, number]>;
+  scannedBlocks: number;
+  scannedTxs: number;
+  whales: RawOnChainWhale[];
+  tokens: RawTokenActivity[];
+}
+
 /**
  * Scans the live Nexa mempool and the most recent confirmed blocks via Rostrum
- * to surface the highest-value real on-chain NEXA transactions.
+ * to extract recent block throughput, mempool fee histogram, top NEXA whale flows,
+ * and native Nexa token/group transfers.
  */
-export async function fetchRostrumOnChainWhales(
+export async function fetchRostrumOnChainIntel(
   tipHeight: number,
-  options?: { blocksToScan?: number; maxResults?: number; timeoutMs?: number }
-): Promise<RawOnChainWhale[]> {
-  const blocksToScan = options?.blocksToScan ?? 8;
-  const maxResults = options?.maxResults ?? 6;
-  const timeoutMs = options?.timeoutMs ?? 6000;
+  options?: { blocksToScan?: number; maxWhales?: number; timeoutMs?: number }
+): Promise<RostrumOnChainIntel> {
+  const blocksToScan = options?.blocksToScan ?? 10;
+  const maxWhales = options?.maxWhales ?? 6;
+  const timeoutMs = options?.timeoutMs ?? 6500;
 
   const heights = Array.from({ length: blocksToScan }, (_, i) =>
     Math.max(1, tipHeight - i)
   );
 
-  // Batch 1: recent verbose block headers + current mempool txids
+  // Batch 1: current mempool txids, fee histogram, and recent verbose block headers
   const batch1 = await callWithFailover<unknown>(
     [
       { method: "mempool.get", params: [] },
+      { method: "mempool.get_fee_histogram", params: [] },
       ...heights.map((h) => ({
         method: "blockchain.block.header_verbose",
         params: [h],
@@ -373,15 +401,30 @@ export async function fetchRostrumOnChainWhales(
 
   const mempoolRes = batch1.data[0] as { transactions?: string[] } | string[] | null;
   const mempoolTxids = Array.isArray(mempoolRes)
-    ? mempoolRes
+    ? mempoolRes.filter((id): id is string => typeof id === "string")
     : Array.isArray(mempoolRes?.transactions)
-      ? mempoolRes.transactions
+      ? mempoolRes.transactions.filter((id): id is string => typeof id === "string")
       : [];
 
-  const headers = batch1.data.slice(1) as Array<RostrumVerboseHeader | null>;
+  const rawHist = batch1.data[1];
+  const feeHistogram: Array<[number, number]> = Array.isArray(rawHist)
+    ? rawHist
+        .filter(
+          (entry): entry is [number, number] =>
+            Array.isArray(entry) &&
+            entry.length >= 2 &&
+            typeof entry[0] === "number" &&
+            typeof entry[1] === "number"
+        )
+        .slice(0, 10)
+    : [];
+
+  const recentHeaders = (batch1.data.slice(2) as Array<RostrumVerboseHeader | null>).filter(
+    (h): h is RostrumVerboseHeader => Boolean(h && typeof h.height === "number")
+  );
+
   const posCalls: Array<{ method: string; params: unknown[] }> = [];
-  for (const hdr of headers) {
-    if (!hdr || typeof hdr.height !== "number") continue;
+  for (const hdr of recentHeaders) {
     const count = Math.min(Math.max(hdr.txcount ?? 1, 1), 6);
     for (let pos = 0; pos < count; pos++) {
       posCalls.push({
@@ -395,17 +438,29 @@ export async function fetchRostrumOnChainWhales(
   if (posCalls.length > 0) {
     try {
       const posRes = await executeOnServer<string>(batch1.server, posCalls, timeoutMs);
-      blockTxids = posRes.filter((id): id is string => typeof id === "string" && id.length === 64);
+      blockTxids = posRes.filter(
+        (id): id is string => typeof id === "string" && id.length === 64
+      );
     } catch {
       blockTxids = [];
     }
   }
 
   const candidateIds = Array.from(
-    new Set([...mempoolTxids.slice(0, 8), ...blockTxids])
-  ).slice(0, 20);
+    new Set([...mempoolTxids.slice(0, 10), ...blockTxids])
+  ).slice(0, 26);
 
-  if (candidateIds.length === 0) return [];
+  if (candidateIds.length === 0) {
+    return {
+      recentHeaders,
+      mempoolTxids,
+      feeHistogram,
+      scannedBlocks: recentHeaders.length,
+      scannedTxs: 0,
+      whales: [],
+      tokens: [],
+    };
+  }
 
   const txs = await executeOnServer<RostrumVerboseTransaction>(
     batch1.server,
@@ -416,7 +471,18 @@ export async function fetchRostrumOnChainWhales(
     timeoutMs
   );
 
-  const results: RawOnChainWhale[] = [];
+  const whales: RawOnChainWhale[] = [];
+  const rawTokenHits: Array<{
+    txid: string;
+    tokenIdHex: string;
+    groupAddress: string;
+    quantity: string;
+    isAuthority: boolean;
+    confirmations: number;
+    height?: number;
+    timestampIso: string;
+  }> = [];
+
   for (const tx of txs) {
     if (!tx || !Array.isArray(tx.vout) || tx.vout.length === 0) continue;
     const isCoinbase =
@@ -425,6 +491,13 @@ export async function fetchRostrumOnChainWhales(
     let totalSats = 0;
     let maxOutSats = -1;
     let toAddress = "Script Output";
+
+    const unixSec = tx.time || tx.blocktime;
+    const timestampIso =
+      typeof unixSec === "number" && unixSec > 1_000_000_000
+        ? new Date(unixSec * 1000).toISOString()
+        : new Date().toISOString();
+    const confirmations = Math.max(0, Number(tx.confirmations ?? 0));
 
     for (const out of tx.vout) {
       const sats =
@@ -439,6 +512,20 @@ export async function fetchRostrumOnChainWhales(
           out.scriptPubKey?.address ||
           "Script Template";
       }
+
+      const spk = out.scriptPubKey;
+      if (spk && spk.token_id_hex && spk.group) {
+        rawTokenHits.push({
+          txid: tx.txid,
+          tokenIdHex: spk.token_id_hex,
+          groupAddress: spk.group,
+          quantity: spk.groupQuantity != null ? String(spk.groupQuantity) : "0",
+          isAuthority: Number(spk.groupAuthority ?? 0) > 0,
+          confirmations,
+          height: tx.height,
+          timestampIso,
+        });
+      }
     }
 
     if (totalSats <= 0) continue;
@@ -447,19 +534,14 @@ export async function fetchRostrumOnChainWhales(
       ? `Coinbase Block #${tx.height ?? tipHeight}`
       : tx.vin?.[0]?.addresses?.[0] || "Multi-Input Wallet";
 
-    const unixSec = tx.time || tx.blocktime;
-    const timestampIso =
-      typeof unixSec === "number" && unixSec > 1_000_000_000
-        ? new Date(unixSec * 1000).toISOString()
-        : new Date().toISOString();
-
-    results.push({
+    whales.push({
       txid: tx.txid,
       txidem: tx.txidem,
       amountNexa: Number((totalSats / 100).toFixed(2)),
+      sizeBytes: typeof tx.size === "number" ? tx.size : undefined,
       isCoinbase,
       isConsolidation: !isCoinbase && fromAddress === toAddress,
-      confirmations: Math.max(0, Number(tx.confirmations ?? 0)),
+      confirmations,
       height: tx.height,
       timestampIso,
       fromAddress,
@@ -467,8 +549,74 @@ export async function fetchRostrumOnChainWhales(
     });
   }
 
-  return results
-    .sort((a, b) => b.amountNexa - a.amountNexa)
-    .slice(0, maxResults);
+  // Enrich unique discovered token groups with genesis metadata
+  const uniqueTokenIds = Array.from(new Set(rawTokenHits.map((t) => t.tokenIdHex))).slice(0, 6);
+  const genesisMap = new Map<
+    string,
+    { ticker?: string; name?: string; decimal_places?: number; document_url?: string }
+  >();
+
+  if (uniqueTokenIds.length > 0) {
+    try {
+      const genesisRes = await executeOnServer<
+        { ticker?: string; name?: string; decimal_places?: number; document_url?: string } | null
+      >(
+        batch1.server,
+        uniqueTokenIds.map((id) => ({
+          method: "token.genesis.info",
+          params: [id],
+        })),
+        Math.min(timeoutMs, 3500)
+      );
+      uniqueTokenIds.forEach((id, idx) => {
+        if (genesisRes[idx]) {
+          genesisMap.set(id, genesisRes[idx]!);
+        }
+      });
+    } catch {
+      // Metadata lookup is best-effort
+    }
+  }
+
+  const tokens: RawTokenActivity[] = rawTokenHits.slice(0, 12).map((hit) => {
+    const meta = genesisMap.get(hit.tokenIdHex);
+    return {
+      txid: hit.txid,
+      tokenIdHex: hit.tokenIdHex,
+      groupAddress: hit.groupAddress,
+      ticker: meta?.ticker || hit.tokenIdHex.slice(0, 6).toUpperCase(),
+      name: meta?.name || "Nexa Native Group",
+      decimals: Number(meta?.decimal_places ?? 0),
+      quantity: hit.quantity,
+      isAuthority: hit.isAuthority,
+      confirmations: hit.confirmations,
+      height: hit.height,
+      timestampIso: hit.timestampIso,
+      documentUrl: meta?.document_url,
+    };
+  });
+
+  return {
+    recentHeaders,
+    mempoolTxids,
+    feeHistogram,
+    scannedBlocks: recentHeaders.length,
+    scannedTxs: txs.length,
+    whales: whales.sort((a, b) => b.amountNexa - a.amountNexa).slice(0, maxWhales),
+    tokens,
+  };
 }
+
+export async function fetchRostrumOnChainWhales(
+  tipHeight: number,
+  options?: { blocksToScan?: number; maxResults?: number; timeoutMs?: number }
+): Promise<RawOnChainWhale[]> {
+  const intel = await fetchRostrumOnChainIntel(tipHeight, {
+    blocksToScan: options?.blocksToScan ?? 8,
+    maxWhales: options?.maxResults ?? 6,
+    timeoutMs: options?.timeoutMs ?? 6000,
+  });
+  return intel.whales;
+}
+
 

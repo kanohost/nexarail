@@ -24,11 +24,16 @@ export interface Nexa402Config {
   isDefaultPlaceholderAddress: boolean;
   amountNexa: string;
   amountSatoshis: bigint;
+  pricingMode: "fixed_nexa" | "dynamic_usd";
+  targetUsd?: number;
+  spotPriceUsd: number;
   protocol: "x402-nexa-0conf";
   allowDemoTxid: boolean;
 }
 
-export function getNexa402Config(): Nexa402Config {
+const DEFAULT_SPOT_USD = 0.000000314;
+
+export function getNexa402Config(spotPriceUsd = DEFAULT_SPOT_USD): Nexa402Config {
   const networkEnv = process.env.NEXA_NETWORK?.trim().toLowerCase();
   const network: "mainnet" | "testnet" =
     networkEnv === "testnet" ? "testnet" : "mainnet";
@@ -38,20 +43,37 @@ export function getNexa402Config(): Nexa402Config {
     !configuredAddress || configuredAddress === DEFAULT_EXAMPLE_MERCHANT;
   const recipientAddress = configuredAddress || DEFAULT_EXAMPLE_MERCHANT;
 
-  const rawAmount = process.env.NEXA_PAYMENT_AMOUNT?.trim() || "100";
+  const safeSpot =
+    Number.isFinite(spotPriceUsd) && spotPriceUsd > 0 ? spotPriceUsd : DEFAULT_SPOT_USD;
+
+  const rawUsdTarget = Number(process.env.NEXA_PRICE_USD?.trim());
+  const useDynamicUsd = Number.isFinite(rawUsdTarget) && rawUsdTarget > 0;
+
   let amountSatoshis: bigint;
   let normalizedAmountNexa: string;
-  try {
-    amountSatoshis = UnitUtils.parseNEXA(rawAmount);
-    if (amountSatoshis <= 0n) {
+  let pricingMode: "fixed_nexa" | "dynamic_usd" = "fixed_nexa";
+  let targetUsd: number | undefined;
+
+  if (useDynamicUsd) {
+    pricingMode = "dynamic_usd";
+    targetUsd = rawUsdTarget;
+    const computedNexa = Math.max(100, Math.ceil(rawUsdTarget / safeSpot));
+    normalizedAmountNexa = String(computedNexa);
+    amountSatoshis = BigInt(computedNexa) * 100n;
+  } else {
+    const rawAmount = process.env.NEXA_PAYMENT_AMOUNT?.trim() || "100";
+    try {
+      amountSatoshis = UnitUtils.parseNEXA(rawAmount);
+      if (amountSatoshis <= 0n) {
+        amountSatoshis = 10_000n;
+        normalizedAmountNexa = "100";
+      } else {
+        normalizedAmountNexa = rawAmount;
+      }
+    } catch {
       amountSatoshis = 10_000n;
       normalizedAmountNexa = "100";
-    } else {
-      normalizedAmountNexa = rawAmount;
     }
-  } catch {
-    amountSatoshis = 10_000n;
-    normalizedAmountNexa = "100";
   }
 
   return {
@@ -61,6 +83,9 @@ export function getNexa402Config(): Nexa402Config {
     isDefaultPlaceholderAddress,
     amountNexa: normalizedAmountNexa,
     amountSatoshis,
+    pricingMode,
+    targetUsd,
+    spotPriceUsd: safeSpot,
     protocol: "x402-nexa-0conf",
     allowDemoTxid: process.env.NEXA402_ALLOW_DEMO_TXID?.trim().toLowerCase() === "true",
   };
@@ -69,12 +94,23 @@ export function getNexa402Config(): Nexa402Config {
 export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice {
   const baseUrl =
     process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") || "";
+  const amountNum = Number(config.amountNexa);
+  const safeSpot = config.spotPriceUsd > 0 ? config.spotPriceUsd : DEFAULT_SPOT_USD;
+
   return {
     chain: config.chain,
     network: config.network,
     recipient_address: config.recipientAddress,
     amount_nexa: config.amountNexa,
     amount_satoshis: Number(config.amountSatoshis),
+    amount_usd_estimate: Number((amountNum * safeSpot).toFixed(6)),
+    pricing_mode: config.pricingMode,
+    ...(config.targetUsd !== undefined ? { target_usd: config.targetUsd } : {}),
+    dynamic_usd_preview_nexa: {
+      tier_pulse_001: Math.max(100, Math.ceil(0.001 / safeSpot)),
+      tier_data_005: Math.max(100, Math.ceil(0.005 / safeSpot)),
+      tier_webhook_025: Math.max(100, Math.ceil(0.025 / safeSpot)),
+    },
     payment_protocol: config.protocol,
     confirmations_required: 0,
     header_name: "X-Payment-TxId",
@@ -95,11 +131,13 @@ export function createPaymentRequiredResponse(options?: {
     error: options?.error ?? "payment_required",
     message:
       options?.message ??
-      `Send at least ${invoice.amount_nexa} NEXA to ${invoice.recipient_address} and retry with the X-Payment-TxId header (0-conf accepted).`,
+      `Send at least ${invoice.amount_nexa} NEXA (~$${invoice.amount_usd_estimate.toFixed(6)} USD) to ${invoice.recipient_address} and retry with the X-Payment-TxId header (0-conf accepted).`,
     chain: invoice.chain,
     network: invoice.network,
     recipient_address: invoice.recipient_address,
     amount_nexa: invoice.amount_nexa,
+    amount_usd_estimate: invoice.amount_usd_estimate,
+    pricing_mode: invoice.pricing_mode,
     payment_protocol: invoice.payment_protocol,
     payment: invoice,
     ...(options?.diagnostic ? { diagnostic: options.diagnostic } : {}),
@@ -115,6 +153,8 @@ export function createPaymentRequiredResponse(options?: {
       "X-Payment-Recipient": invoice.recipient_address,
       "X-Payment-Amount-Nexa": invoice.amount_nexa,
       "X-Payment-Amount-Satoshis": String(invoice.amount_satoshis),
+      "X-Payment-Amount-Usd": String(invoice.amount_usd_estimate),
+      "X-Payment-Pricing-Mode": invoice.pricing_mode,
       "WWW-Authenticate": `Nexa402 realm="NexaPulse", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
     },
   });

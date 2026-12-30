@@ -1,212 +1,117 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "NexaPulse AI Micropayment API",
-    "version": "1.0.0",
-    "summary": "Real-time Nexa blockchain telemetry, whale alerts, and USD/NGN P2P FX benchmarks gated by HTTP 402 0-conf NEXA micropayments.",
-    "description": "NexaPulse serves cached (<100ms) Nexa market data, network mempool stats, whale transaction alerts, and USD/NGN P2P exchange rates. Paid endpoints implement the x402-nexa-0conf protocol: call without X-Payment-TxId to receive an HTTP 402 invoice, broadcast a NEXA payment, and retry with X-Payment-TxId for instant 0-conf settlement."
+    "title": "NexaPulse Global x402 API",
+    "version": "2.0.0",
+    "description": "Global Nexa Layer-1 market telemetry (USD/BTC), whale alerts, block throughput, mempool sniper feeds, native token/group scanning, and HTTPS whale webhooks gated by HTTP 402 (x402-nexa-0conf)."
   },
   "servers": [
     {
-      "url": "/",
-      "description": "Current NexaPulse deployment"
+      "url": "https://nexapulse.kanohost.com",
+      "description": "Production Edge Gateway"
     }
   ],
   "paths": {
     "/api/v1/data": {
       "get": {
-        "operationId": "getNexaPulseData",
-        "summary": "Fetch live cached Nexa market, network, whale, and USD/NGN P2P data (Paid via HTTP 402)",
-        "description": "Returns structured Nexa telemetry after verifying an instant 0-conf NEXA micropayment via Rostrum WebSockets. Omit X-Payment-TxId to inspect the current HTTP 402 invoice.",
+        "summary": "Full global Nexa intelligence snapshot",
         "parameters": [
           {
             "name": "X-Payment-TxId",
             "in": "header",
             "required": false,
-            "description": "64-character hex Nexa transaction ID (txid or txidem) paying at least the invoice amount to the merchant address.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{64}$"
-            }
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
           }
         ],
         "responses": {
-          "200": {
-            "description": "Payment verified (0-conf or confirmed) and structured NexaPulse dataset returned.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PulseSuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed X-Payment-TxId header.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Payment Required — includes x402-nexa-0conf invoice details.",
-            "headers": {
-              "X-Payment-Protocol": {
-                "description": "Protocol identifier (x402-nexa-0conf)",
-                "schema": { "type": "string" }
-              },
-              "X-Payment-Chain": {
-                "description": "Blockchain identifier (nexa)",
-                "schema": { "type": "string" }
-              },
-              "X-Payment-Recipient": {
-                "description": "Merchant Nexa CashAddr",
-                "schema": { "type": "string" }
-              },
-              "X-Payment-Amount-Nexa": {
-                "description": "Required payment amount in NEXA",
-                "schema": { "type": "string" }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaymentRequiredResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Replay detected — this transaction ID was already consumed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
+          "200": { "description": "Verified payment; returns full JSON snapshot." },
+          "402": { "description": "Payment Required (x402-nexa-0conf invoice)." },
+          "409": { "description": "Replay rejected: txid/txidem already used." }
         }
       }
     },
     "/api/v1/pulse": {
       "get": {
-        "operationId": "getNexaPulseAlias",
-        "summary": "Alias for /api/v1/data (Paid via HTTP 402)",
+        "summary": "Compact low-latency USD/BTC & chain pulse",
         "parameters": [
           {
             "name": "X-Payment-TxId",
             "in": "header",
             "required": false,
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{64}$"
-            }
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
           }
         ],
         "responses": {
-          "200": {
-            "description": "Payment verified and structured NexaPulse dataset returned.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PulseSuccessResponse"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Payment Required invoice.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaymentRequiredResponse"
-                }
-              }
-            }
-          }
+          "200": { "description": "Verified payment; returns compact pulse JSON." },
+          "402": { "description": "Payment Required." }
         }
+      }
+    },
+    "/api/v1/mempool": {
+      "get": {
+        "summary": "Live mempool sniper & block throughput feed",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Verified payment; returns mempool histogram, txids, and recent blocks." },
+          "402": { "description": "Payment Required." }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "summary": "Live Nexa native OP_GROUP / NFT token scanner",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Verified payment; returns discovered native group/token outputs." },
+          "402": { "description": "Payment Required." }
+        }
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "summary": "Public webhook registration schema & active subscriber count",
+        "responses": { "200": { "description": "Webhook schema JSON." } }
+      },
+      "post": {
+        "summary": "Subscribe an HTTPS webhook for automated whale & token alerts (x402-gated)",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+          }
+        ],
+        "responses": {
+          "201": { "description": "Webhook subscription created." },
+          "402": { "description": "Payment Required." }
+        }
+      }
+    },
+    "/api/public/stats": {
+      "get": {
+        "summary": "Free cached dashboard telemetry snapshot",
+        "responses": { "200": { "description": "Snapshot JSON." } }
       }
     },
     "/api/health": {
       "get": {
-        "operationId": "getHealth",
-        "summary": "Container liveness and cache status probe",
-        "responses": {
-          "200": {
-            "description": "Service is healthy."
-          }
-        }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "PaymentRequiredResponse": {
-        "type": "object",
-        "required": ["error", "message", "payment"],
-        "properties": {
-          "error": { "type": "string", "example": "payment_required" },
-          "message": { "type": "string" },
-          "payment": {
-            "type": "object",
-            "required": [
-              "chain",
-              "network",
-              "recipient_address",
-              "amount_nexa",
-              "amount_satoshis",
-              "payment_protocol"
-            ],
-            "properties": {
-              "chain": { "type": "string", "example": "nexa" },
-              "network": { "type": "string", "example": "mainnet" },
-              "recipient_address": { "type": "string" },
-              "amount_nexa": { "type": "string", "example": "100" },
-              "amount_satoshis": { "type": "integer", "example": 10000 },
-              "payment_protocol": { "type": "string", "example": "x402-nexa-0conf" },
-              "confirmations_required": { "type": "integer", "example": 0 },
-              "header_name": { "type": "string", "example": "X-Payment-TxId" }
-            }
-          }
-        }
-      },
-      "PulseSuccessResponse": {
-        "type": "object",
-        "properties": {
-          "status": { "type": "string", "example": "ok" },
-          "payment_receipt": {
-            "type": "object",
-            "properties": {
-              "txid": { "type": "string" },
-              "paid_nexa": { "type": "number" },
-              "paid_satoshis": { "type": "integer" },
-              "confirmations": { "type": "integer" },
-              "verified_via": { "type": "string" },
-              "verification_ms": { "type": "number" }
-            }
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "market": { "type": "object" },
-              "network": { "type": "object" },
-              "p2p_rates": { "type": "object" },
-              "whales": { "type": "array", "items": { "type": "object" } },
-              "cache": { "type": "object" }
-            }
-          }
-        }
-      },
-      "ErrorResponse": {
-        "type": "object",
-        "properties": {
-          "error": { "type": "string" },
-          "message": { "type": "string" }
-        }
+        "summary": "Gateway health and cache mode",
+        "responses": { "200": { "description": "Healthy." } }
       }
     }
   }

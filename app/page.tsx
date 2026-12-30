@@ -10,7 +10,7 @@ export default async function HomePage() {
     getNexaPulseSnapshot(),
     getGatewayStats(),
   ]);
-  const config = getNexa402Config();
+  const config = getNexa402Config(snapshot.market.priceUsd);
 
   return (
     <NexaPulseDashboard
@@ -21,6 +21,7 @@ export default async function HomePage() {
         allowDemoTxid: config.allowDemoTxid,
         settledPayments: gatewayStats.settledPayments,
         totalNexaEarned: gatewayStats.totalNexaEarned,
+        activeWebhooks: gatewayStats.activeWebhooks,
       }}
     />
   );

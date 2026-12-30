@@ -6,12 +6,754 @@ export interface DashboardBootData {
     invoice: PaymentInvoice;
     settledPayments: number;
     totalNexaEarned: number;
+    activeWebhooks: number;
   };
 }
 
-const TEMPLATE_HTML = "<!DOCTYPE html><html lang=\"en\" class=\"dark\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23061a14%22%20stroke%3D%22%2310b981%22%20stroke-width%3D%222%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2221%22%20text-anchor%3D%22middle%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22700%22%20font-size%3D%2213%22%20fill%3D%22%2334d399%22%3ENP%3C%2Ftext%3E%3C%2Fsvg%3E\" />\n<title>NexaPulse — Nexa Market Telemetry &amp; HTTP 402 AI Micropayment Gateway</title>\n<meta name=\"description\" content=\"Live Nexa blockchain telemetry, on-chain whale alerts, Nigerian USD/NGN P2P FX desk, and HTTP 402 0-conf NEXA AI Agent API.\" />\n<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" /><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin />\n<link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap\" rel=\"stylesheet\" />\n<style>\n:root{--bg:#06090d;--surf:#0c1117;--surf2:#111821;--code:#080c11;--bd:rgba(255,255,255,.08);--bd2:rgba(255,255,255,.14);--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;--em:#10b981;--gd:#f59e0b;--rs:#f43f5e}\n*{box-sizing:border-box}html{color-scheme:dark;scroll-behavior:smooth}\nbody{margin:0;min-height:100vh;background:var(--bg);background-image:radial-gradient(ellipse 75% 40% at 20% -10%,rgba(16,185,129,.10),transparent 60%),radial-gradient(ellipse 55% 35% at 88% 0%,rgba(245,158,11,.06),transparent 60%);color:var(--tx);font-family:\"Inter\",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}\n.fd{font-family:\"Space Grotesk\",system-ui,sans-serif}.fm{font-family:\"JetBrains Mono\",ui-monospace,monospace;font-variant-numeric:tabular-nums}\na{color:inherit;text-decoration:none}.wrap{max-width:82rem;margin:0 auto;padding:0 1.25rem}\n.ticker{border-bottom:1px solid rgba(255,255,255,.06);background:#05080b;font-size:11.5px;color:var(--tx2)}\n.ticker-in{display:flex;align-items:center;gap:1.5rem;overflow-x:auto;padding:.5rem 0;white-space:nowrap;scrollbar-width:none}.ticker-in::-webkit-scrollbar{display:none}\n.tk-item{display:inline-flex;align-items:center;gap:.4rem}.tk-lbl{color:var(--tx3);text-transform:uppercase;font-size:10px;letter-spacing:.06em}\nheader{position:sticky;top:0;z-index:40;border-bottom:1px solid rgba(255,255,255,.07);background:rgba(6,9,13,.86);backdrop-filter:blur(14px)}\n.hdr{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0}\n.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(16,185,129,.05));border:1px solid rgba(16,185,129,.35);display:grid;place-items:center;color:#34d399;font-weight:700;letter-spacing:-.04em}\nnav.nav{display:none;gap:1.5rem;font-size:12.5px;font-weight:500;color:var(--tx2)}@media(min-width:860px){nav.nav{display:flex}}nav.nav a{transition:color .15s}nav.nav a:hover{color:#fff}\n.panel{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.006)),var(--surf);border:1px solid var(--bd);box-shadow:0 12px 32px -20px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);border-radius:14px;transition:border-color .2s}\n.panel:hover{border-color:rgba(255,255,255,.12)}\n.inset{background:var(--code);border:1px solid var(--bd);border-radius:10px}\n.tag{display:inline-flex;align-items:center;gap:.35rem;padding:.18rem .5rem;border-radius:6px;font-size:11px;font-weight:500;letter-spacing:.01em}\n.tm{background:rgba(255,255,255,.06);color:#cbd5e1}.te{background:rgba(16,185,129,.13);color:#6ee7b7}.tg{background:rgba(245,158,11,.13);color:#fcd34d}.tr{background:rgba(244,63,94,.13);color:#fda4af}.ts{background:rgba(56,189,248,.13);color:#7dd3fc}\n.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border-radius:9px;font-size:12.5px;font-weight:500;cursor:pointer;padding:.55rem .95rem;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);color:#e2e8f0;transition:all .15s}\n.btn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18);transform:translateY(-1px)}.btn:active{transform:translateY(0)}.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}\n.btnp{background:#10b981;color:#031c15;border-color:#10b981;font-weight:600}.btnp:hover{background:#34d399;border-color:#34d399}\nmain{padding:2rem 0 3.5rem;display:flex;flex-direction:column;gap:1.5rem}\n.hero-grid{display:grid;gap:1.5rem;grid-template-columns:1fr}@media(min-width:1024px){.hero-grid{grid-template-columns:1.35fr 1fr;align-items:stretch}}\nh1{margin:0;font-size:clamp(1.65rem,3vw,2.25rem);line-height:1.15;letter-spacing:-.03em;font-weight:600;color:#f8fafc}\n.sub{margin:.75rem 0 0;font-size:.92rem;color:var(--tx2);line-height:1.65;max-width:39rem}\n.step-card{padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between;gap:1rem}\n.steps-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}\n.step-pill{padding:.75rem .7rem;border-radius:10px;background:#080c11;border:1px solid rgba(255,255,255,.07);transition:all .2s}\n.step-pill.active{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.06)}\n.step-pill.done{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.07)}\n.kpis{display:grid;gap:1rem;grid-template-columns:1fr}@media(min-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}@media(min-width:1200px){.kpis{grid-template-columns:repeat(4,1fr)}}\n.kc{padding:1.3rem}.kt{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--tx2)}\n.kv{margin-top:.8rem;font-size:1.32rem;font-weight:600;letter-spacing:-.025em;color:#f8fafc}.ks{margin-top:.3rem;font-size:12px;color:var(--tx2)}\n.kf{margin-top:1.05rem;padding-top:.75rem;border-top:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;font-size:11px;color:var(--tx3)}\n.g12{display:grid;gap:1.5rem;grid-template-columns:1fr}@media(min-width:1024px){.g12{grid-template-columns:repeat(12,1fr)}.c7{grid-column:span 7}.c5{grid-column:span 5}}\n.pad{padding:1.5rem}.ph{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding-bottom:1rem;border-bottom:1px solid rgba(255,255,255,.07)}\n.pt{margin:0;font-size:1.05rem;font-weight:600;letter-spacing:-.015em;color:#f8fafc}.pd{margin:.25rem 0 0;font-size:12px;color:var(--tx2)}\n.chart-wrap{margin-top:1rem;padding:1rem;border-radius:10px;background:#080c11;border:1px solid rgba(255,255,255,.07)}\n#price-svg{width:100%;height:185px;display:block;cursor:crosshair}\n.tw{overflow-x:auto;margin-top:1rem}table{width:100%;min-width:540px;border-collapse:collapse;font-size:12px;text-align:left}\nth{padding-bottom:.7rem;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);border-bottom:1px solid rgba(255,255,255,.07);font-weight:500}\ntd{padding:.9rem .65rem .9rem 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}\ntbody tr:hover td{background:rgba(255,255,255,.018)}\n.txlink{transition:color .15s}.txlink:hover{color:#6ee7b7 !important}\n.vbar{margin-top:6px;height:4px;width:96px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}\n.vbar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#34d399)}\n.fx3{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin-top:1rem}\n.presets{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.65rem}\n.chip{border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);color:#cbd5e1;border-radius:6px;padding:.25rem .55rem;font-size:11px;cursor:pointer;transition:.15s}\n.chip:hover{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}\n.inp{width:100%;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:#06090d;color:var(--tx);padding:.68rem .85rem;font-size:12.5px;outline:none;transition:border-color .15s}\n.inp:focus{border-color:rgba(16,185,129,.65)}\n.seg{display:inline-flex;padding:2px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:#080c11}\n.seg button{border:0;background:transparent;color:var(--tx2);padding:.3rem .65rem;border-radius:6px;font-size:11px;font-weight:500;cursor:pointer;transition:.15s}\n.seg button.active{background:rgba(255,255,255,.13);color:#f8fafc}\npre{margin:0;font-size:12px;line-height:1.62;overflow-x:auto;color:#e2e8f0}#rbody{white-space:pre-wrap;word-break:break-word}.cb{padding:1rem;max-height:420px;overflow:auto}\n.jk{color:#6ee7b7}.js{color:#fde68a}.jn{color:#7dd3fc}.jb{color:#fb7185}.jl{color:#94a3b8}\n.ab{margin-top:.4rem;padding:.6rem .75rem;border-radius:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.06);word-break:break-all;font-size:11.5px;color:#e2e8f0;user-select:all}\nfooter{border-top:1px solid rgba(255,255,255,.07);padding:1.75rem 0;font-size:12px;color:var(--tx3)}\n</style></head><body><a href=\"https://nexapulse.kanohost.com/cdn-cgi/content?id=WP1tjdnsvQcBGyjDbgwnm73lxGPrrS42Au3qwlB0.2M-1798621879.9102578-1.2.1.1-kKi3feuZUI.zRQbhXrFj6Q7AhTekYh0FAJHI5ZqUmexpTV1UYoLlRwy_DX9tT5AO\" aria-hidden=\"true\" rel=\"nofollow noopener\" style=\"display: none !important; visibility: hidden !important\"></a>\n<div class=\"ticker\"><div class=\"wrap ticker-in fm\"><span class=\"tk-item\"><span class=\"tk-lbl\">NEXA/USD</span><strong id=\"tk-usd\" style=\"color:#f8fafc\">$0</strong><span id=\"tk-chg\">+0%</span></span><span class=\"tk-item\"><span class=\"tk-lbl\">USD/NGN P2P</span><strong id=\"tk-ngn\" style=\"color:#fcd34d\">₦0</strong></span><span class=\"tk-item\"><span class=\"tk-lbl\">Block</span><strong id=\"tk-blk\" style=\"color:#e2e8f0\">#0</strong></span><span class=\"tk-item\"><span class=\"tk-lbl\">Mempool</span><span id=\"tk-mem\">0 txs</span></span><span class=\"tk-item\"><span class=\"tk-lbl\">x402 Price</span><span style=\"color:#6ee7b7\">100 NEXA (0-conf)</span></span><span class=\"tk-item\"><span class=\"tk-lbl\">Gateway</span><span id=\"tk-set\">0 paid</span></span></div></div>\n<header><div class=\"wrap hdr\"><div style=\"display:flex;align-items:center;gap:.75rem\"><div class=\"logo fd\">NP</div><div><div style=\"display:flex;align-items:center;gap:.5rem\"><span class=\"fd\" style=\"font-size:16px;font-weight:700;letter-spacing:-.02em\">NexaPulse</span><span class=\"tag te fm\">x402 LIVE</span></div><div style=\"font-size:11px;color:var(--tx2)\">Nexa Telemetry &amp; AI Micropayment Gateway</div></div></div><nav class=\"nav\"><a href=\"#chart\">Market</a><a href=\"#whales\">Whales</a><a href=\"#fx\">USD/NGN</a><a href=\"#play\">402 Playground</a><a href=\"#sdk\">Agent &amp; MCP</a></nav><div style=\"display:flex;align-items:center;gap:.5rem\"><div class=\"seg fm\"><button id=\"lang-en\" class=\"active\" type=\"button\">EN</button><button id=\"lang-ha\" type=\"button\">HA</button></div><a class=\"btn fm\" href=\"/llms.txt\" target=\"_blank\" style=\"padding:.42rem .7rem\">llms.txt</a><button id=\"sync\" class=\"btn\" type=\"button\" style=\"padding:.42rem .75rem\">Sync</button></div></div></header>\n<main class=\"wrap\">\n<section class=\"hero-grid\"><div class=\"panel pad\" style=\"display:flex;flex-direction:column;justify-content:space-between;gap:1.25rem\"><div><h1 id=\"hero-title\" class=\"fd\">Real-Time Nexa Telemetry &amp; 0-Conf AI Micropayment Gateway</h1><p id=\"hero-sub\" class=\"sub\">Live NEXA market intelligence, on-chain whale flows, and Nigerian USD/NGN P2P FX benchmarks — free for humans, pay-per-call via HTTP 402 (100 NEXA) for autonomous AI Agents.</p></div><div style=\"display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem\"><div style=\"display:flex;flex-wrap:wrap;gap:.6rem\"><a id=\"cta-play\" href=\"#play\" class=\"btn btnp\">Test 402 Gateway</a><button id=\"cta-copy\" type=\"button\" class=\"btn\">Copy Merchant CashAddr</button><a href=\"https://github.com/kanohost/nexapulse\" target=\"_blank\" rel=\"noreferrer\" class=\"btn fm\">GitHub ↗</a></div><div style=\"display:flex;align-items:center;gap:.5rem;font-size:11.5px\" class=\"fm\"><span id=\"fdot\" style=\"width:8px;height:8px;border-radius:99px;background:#10b981;display:inline-block\"></span><span id=\"fmode\">LIVE</span><span style=\"color:var(--tx3)\">·</span><span id=\"cmeta\" style=\"color:var(--tx2)\">5m Edge Cache</span></div></div></div>\n<div class=\"panel step-card\"><div><div style=\"display:flex;justify-content:space-between;align-items:center\"><span class=\"fd\" style=\"font-size:14px;font-weight:600\">x402 Settlement Flow</span><span class=\"tag tg fm\">x402-nexa-0conf</span></div><p style=\"margin:.3rem 0 0;font-size:12px;color:var(--tx2)\">Autonomous machine-to-machine payment settled in under 1 second via Nexa Rostrum.</p></div><div class=\"steps-row\"><div id=\"step-1\" class=\"step-pill active\"><div class=\"fm\" style=\"font-size:10px;color:#fcd34d\">STEP 01</div><div style=\"margin-top:4px;font-size:12px;font-weight:600\">402 Invoice</div><div style=\"margin-top:2px;font-size:11px;color:var(--tx3)\">GET /api/v1/data</div></div><div id=\"step-2\" class=\"step-pill\"><div class=\"fm\" style=\"font-size:10px;color:#7dd3fc\">STEP 02</div><div style=\"margin-top:4px;font-size:12px;font-weight:600\">100 NEXA</div><div style=\"margin-top:2px;font-size:11px;color:var(--tx3)\">0-conf broadcast</div></div><div id=\"step-3\" class=\"step-pill\"><div class=\"fm\" style=\"font-size:10px;color:#6ee7b7\">STEP 03</div><div style=\"margin-top:4px;font-size:12px;font-weight:600\">200 OK JSON</div><div style=\"margin-top:2px;font-size:11px;color:var(--tx3)\">D1 replay guard</div></div></div><div class=\"inset fm\" style=\"padding:.65rem .8rem;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:.5rem\"><span style=\"color:var(--tx3)\">DISCOVERY</span><span style=\"color:#cbd5e1;overflow:hidden;text-overflow:ellipsis\">/llms.txt · /openapi.json · MCP</span></div></div></section>\n<section class=\"kpis\"><article class=\"panel kc\"><div class=\"kt\"><span>NEXA / USD Spot</span><span id=\"kchg\" class=\"tag te fm\">+0.00%</span></div><div id=\"kusd\" class=\"kv fm\">$0</div><div id=\"kngn\" class=\"ks fm\">₦0 / NEXA</div><div class=\"kf fm\"><span id=\"kvol\">24h Vol $0</span><span id=\"kmcap\">MCap $0</span></div></article><article class=\"panel kc\"><div class=\"kt\"><span>USD / NGN P2P Mid</span><span class=\"tag tg fm\">LAGOS P2P</span></div><div id=\"kmid\" class=\"kv fm\">₦0</div><div id=\"koff\" class=\"ks fm\">Official ₦0</div><div class=\"kf fm\"><span id=\"kbuy\">Buy ₦0</span><span id=\"ksell\">Sell ₦0</span><span id=\"kspr\">Spread 0%</span></div></article><article class=\"panel kc\"><div class=\"kt\"><span>Nexa Chain &amp; Mempool</span><span class=\"tag te fm\">ROSTRUM</span></div><div id=\"khgt\" class=\"kv fm\">#0</div><div id=\"kmem\" class=\"ks fm\">0 mempool · 0 TH/s</div><div class=\"kf fm\"><span id=\"knsrc\">rostrum</span><span id=\"knlat\">0ms</span></div></article><article class=\"panel kc\"><div class=\"kt\"><span>HTTP 402 API Gateway</span><span class=\"tag te fm\">0-CONF</span></div><div class=\"kv fm\">100 NEXA <span style=\"font-size:12px;color:var(--tx2);font-weight:400\">/ call</span></div><div id=\"kcall\" class=\"ks fm\">≈ ₦0 / API call</div><div class=\"kf fm\"><span id=\"kset\">Settled: 0</span><span id=\"kearn\">Earned: 0 NEXA</span></div></article></section>\n<section id=\"chart\" class=\"panel pad\"><div class=\"ph\"><div><h2 id=\"t-chart\" class=\"pt fd\">NEXA / USD 24h Price Action</h2><p id=\"s-chart\" class=\"pd\">Interactive spot curve derived from live market feed &amp; 24h delta</p></div><div class=\"fm\" style=\"display:flex;flex-wrap:wrap;gap:.85rem;font-size:11.5px;color:var(--tx2)\"><span id=\"chart-hover\" style=\"color:#f8fafc;font-weight:500\">Spot</span><span id=\"chart-hi\" style=\"color:#6ee7b7\"></span><span id=\"chart-lo\" style=\"color:#fda4af\"></span></div></div><div class=\"chart-wrap\"><svg id=\"price-svg\" viewBox=\"0 0 640 180\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"NEXA 24 hour price chart\"></svg></div></section>\n<section class=\"g12\"><div id=\"whales\" class=\"panel pad c7\"><div class=\"ph\"><div><h2 id=\"t-whales\" class=\"pt fd\">Live On-Chain Whale Alerts</h2><p id=\"s-whales\" class=\"pd\">Top Nexa mainnet UTXO transfers &amp; coinbase payouts scanned directly from Rostrum</p></div><span id=\"wbadge\" class=\"tag te fm\">LIVE ON-CHAIN</span></div><div class=\"tw\"><table><thead><tr><th>Flow / Route</th><th>Volume</th><th>Value (USD / NGN)</th><th style=\"text-align:right\">Status</th></tr></thead><tbody id=\"wtb\"></tbody></table></div></div><div id=\"fx\" class=\"panel pad c5\" style=\"display:flex;flex-direction:column;justify-content:space-between\"><div><div class=\"ph\"><div><h2 id=\"t-fx\" class=\"pt fd\">Lagos USD / NGN P2P FX Desk</h2><p id=\"s-fx\" class=\"pd\">Real-time P2P buy/sell spread vs official benchmark + instant NEXA converter</p></div><span class=\"tag tg fm\">NGN DESK</span></div><div class=\"fx3\"><div class=\"inset\" style=\"padding:.8rem\"><div style=\"font-size:11px;color:var(--tx3)\">P2P Buy</div><div id=\"fxb\" class=\"fm\" style=\"margin-top:4px;font-size:14px;font-weight:600;color:#6ee7b7\">₦0</div></div><div class=\"inset\" style=\"padding:.8rem\"><div style=\"font-size:11px;color:var(--tx3)\">P2P Sell</div><div id=\"fxs\" class=\"fm\" style=\"margin-top:4px;font-size:14px;font-weight:600;color:#fcd34d\">₦0</div></div><div class=\"inset\" style=\"padding:.8rem\"><div style=\"font-size:11px;color:var(--tx3)\">Official</div><div id=\"fxo\" class=\"fm\" style=\"margin-top:4px;font-size:14px;font-weight:600\">₦0</div></div></div><div class=\"inset\" style=\"margin-top:1rem;padding:1rem\"><div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem\"><label for=\"fxin\" style=\"font-size:12px;font-weight:500;color:#cbd5e1\">Instant FX &amp; NEXA Calculator</label><div class=\"seg fm\"><button id=\"cu\" class=\"active\" type=\"button\">USD</button><button id=\"cn\" type=\"button\">NGN</button></div></div><input id=\"fxin\" class=\"inp fm\" type=\"number\" min=\"0\" step=\"any\" value=\"100\" /><div class=\"presets fm\"><button type=\"button\" class=\"chip\" data-curr=\"USD\" data-preset=\"10\">$10</button><button type=\"button\" class=\"chip\" data-curr=\"USD\" data-preset=\"100\">$100</button><button type=\"button\" class=\"chip\" data-curr=\"NGN\" data-preset=\"10000\">₦10k</button><button type=\"button\" class=\"chip\" data-curr=\"NGN\" data-preset=\"50000\">₦50k</button><button type=\"button\" class=\"chip\" data-curr=\"NGN\" data-preset=\"100000\">₦100k</button></div><div class=\"fm\" style=\"margin-top:.9rem;padding-top:.8rem;border-top:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:.5rem;font-size:12.5px\"><div style=\"display:flex;justify-content:space-between\"><span style=\"color:var(--tx3)\">USD Value</span><span id=\"cvu\">$0.00</span></div><div style=\"display:flex;justify-content:space-between\"><span style=\"color:var(--tx3)\">NGN P2P Value</span><span id=\"cvn\" style=\"color:#fcd34d;font-weight:600\">₦0.00</span></div><div style=\"display:flex;justify-content:space-between\"><span style=\"color:var(--tx3)\">NEXA Equivalent</span><span id=\"cvx\" style=\"color:#6ee7b7;font-weight:600\">0 NEXA</span></div></div></div></div><div class=\"kf fm\"><span id=\"fx1k\">₦1,000 ≈ 0 NEXA</span><span id=\"fxsrc\">live</span></div></div></section>\n<section id=\"play\" class=\"panel pad\"><div class=\"ph\"><div><h2 id=\"t-play\" class=\"pt fd\">Interactive HTTP 402 Micropayment Playground</h2><p id=\"s-play\" class=\"pd\">Inspect the live x402-nexa-0conf challenge or verify a Nexa txid/txidem in under 1 second.</p></div><div style=\"display:flex;align-items:center;gap:.5rem\"><span style=\"font-size:12px;color:var(--tx2)\">Endpoint:</span><div class=\"seg fm\"><button id=\"ep1\" class=\"active\" type=\"button\">/api/v1/data</button><button id=\"ep2\" type=\"button\">/api/v1/pulse</button></div></div></div><div class=\"g12\" style=\"margin-top:1.25rem\"><div class=\"c5\" style=\"display:flex;flex-direction:column;gap:1rem\"><div class=\"inset\" style=\"padding:1rem\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><span style=\"font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx2)\">Active Invoice</span><span class=\"tag tg fm\">x402-nexa-0conf</span></div><div style=\"display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.85rem;font-size:12px\"><div><div style=\"color:var(--tx3)\">Required Amount</div><div class=\"fm\" style=\"margin-top:3px;font-size:13.5px;font-weight:600\">100 NEXA <span style=\"font-size:11px;color:var(--tx2);font-weight:400\">(10,000 sats)</span></div></div><div><div style=\"color:var(--tx3)\">Verification</div><div class=\"fm\" style=\"margin-top:3px;font-size:13.5px;font-weight:600;color:#34d399\">0-conf (&lt;1s)</div></div></div><div style=\"margin-top:.85rem;padding-top:.8rem;border-top:1px solid rgba(255,255,255,.06)\"><div style=\"display:flex;justify-content:space-between;font-size:11px;color:var(--tx3)\"><span>Merchant CashAddr (mainnet)</span><button id=\"cpaddr\" type=\"button\" style=\"background:none;border:0;color:#6ee7b7;cursor:pointer;font-size:11px;font-weight:500\">Copy</button></div><div id=\"maddr\" class=\"ab fm\">nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm</div></div></div><div style=\"display:flex;flex-direction:column;gap:.7rem\"><label for=\"txin\" style=\"font-size:12px;font-weight:500;color:#cbd5e1\">Nexa Transaction ID (<code class=\"fm\">X-Payment-TxId</code>)</label><input id=\"txin\" class=\"inp fm\" type=\"text\" placeholder=\"Paste 64-char hex txid or txidem...\" autocomplete=\"off\" spellcheck=\"false\" /><div style=\"display:flex;gap:.65rem;flex-wrap:wrap\"><button id=\"b402\" class=\"btn\" style=\"flex:1\" type=\"button\">1. Request 402 Invoice</button><button id=\"bver\" class=\"btn btnp\" style=\"flex:1\" type=\"button\">2. Verify &amp; Unlock Data</button></div></div></div><div class=\"inset c7\" style=\"display:flex;flex-direction:column;min-height:330px\"><div style=\"display:flex;justify-content:space-between;align-items:center;padding:.7rem 1rem;border-bottom:1px solid rgba(255,255,255,.07);font-size:12px\"><div class=\"fm\"><span style=\"color:#34d399\">GET</span> <span id=\"rep\">/api/v1/data</span></div><div style=\"display:flex;align-items:center;gap:.6rem\"><span id=\"rlat\" class=\"fm\" style=\"font-size:11px;color:var(--tx2)\"></span><span id=\"rst\" class=\"tag tm fm\">Ready</span></div></div><div id=\"rhdr\" class=\"fm\" style=\"display:none;padding:.7rem 1rem;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.35);font-size:11px;line-height:1.6\"></div><div class=\"cb\" style=\"flex:1\"><pre id=\"rbody\" class=\"fm\"><span style=\"color:var(--tx2)\">Click \"1. Request 402 Invoice\" to inspect the live HTTP 402 response, or paste a Nexa txid/txidem and click \"2. Verify &amp; Unlock Data\".</span></pre></div></div></div></section>\n<section id=\"sdk\" class=\"panel pad\"><div class=\"ph\"><div><h2 id=\"t-sdk\" class=\"pt fd\">Autonomous AI Agent &amp; MCP Integration</h2><p id=\"s-sdk\" class=\"pd\">Production libnexa-ts auto-payer, cURL flow, and Claude/Cursor MCP config.</p></div><div style=\"display:flex;gap:.6rem;flex-wrap:wrap\"><div class=\"seg\"><button id=\"s-lib\" class=\"active\" type=\"button\">libnexa-ts Agent</button><button id=\"s-curl\" type=\"button\">cURL 402</button><button id=\"s-mcp\" type=\"button\">MCP Server</button></div><button id=\"cpcode\" class=\"btn\" type=\"button\">Copy Code</button></div></div><div class=\"inset cb\" style=\"margin-top:1rem\"><pre id=\"scode\" class=\"fm\"></pre></div></section>\n</main>\n<footer><div class=\"wrap\" style=\"display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem\"><div><strong style=\"color:#e2e8f0\">NexaPulse</strong> · Live Gateway on <span class=\"fm\">nexapulse.kanohost.com</span> · Built on Nexa Layer-1</div><div class=\"fm\" style=\"display:flex;gap:1rem;flex-wrap:wrap\"><a href=\"https://github.com/kanohost/nexapulse\" target=\"_blank\" rel=\"noreferrer\">GitHub</a><a href=\"/llms.txt\">/llms.txt</a><a href=\"/openapi.json\">/openapi.json</a><a href=\"/.well-known/ai-plugin.json\">ai-plugin.json</a><a href=\"/api/health\">/api/health</a></div></div></footer>\n<script>\n\nlet ST = __BOOT_JSON__;\nconst CODE = {\"lib\":\"import { PrivateKey, TransactionBuilder, UnitUtils } from \\\"libnexa-ts\\\";\\nimport WebSocket from \\\"ws\\\";\\n\\nconst GATEWAY = \\\"https://nexapulse.kanohost.com/api/v1/data\\\";\\nconst ROSTRUM = \\\"wss://electrum.nexa.org:20004\\\";\\n\\nasync function broadcast(rawHex) {\\n  return new Promise((res, rej) => {\\n    const ws = new WebSocket(ROSTRUM);\\n    ws.on(\\\"open\\\", () => ws.send(JSON.stringify({ jsonrpc:\\\"2.0\\\", id:1, method:\\\"blockchain.transaction.broadcast\\\", params:[rawHex] })));\\n    ws.on(\\\"message\\\", (m) => { const j = JSON.parse(m.toString()); ws.close(); j.error ? rej(new Error(j.error.message)) : res(j.result); });\\n    ws.on(\\\"error\\\", rej);\\n  });\\n}\\n\\nexport async function fetchPaidPulse(wif, utxo) {\\n  const r1 = await fetch(GATEWAY);\\n  if (r1.status !== 402) return r1.json();\\n  const { payment } = await r1.json();\\n  const tx = new TransactionBuilder()\\n    .from(utxo)\\n    .to(payment.recipient_address, UnitUtils.parseNEXA(payment.amount_nexa))\\n    .change(utxo.address)\\n    .feePerByte(3)\\n    .sign(PrivateKey.fromWIF(wif))\\n    .build();\\n  const txid = await broadcast(tx.checkedSerialize());\\n  const r2 = await fetch(GATEWAY, { headers: { \\\"X-Payment-TxId\\\": txid } });\\n  return r2.json();\\n}\",\"curl\":\"# 1. Request HTTP 402 Invoice\\ncurl -i https://nexapulse.kanohost.com/api/v1/data\\n\\n# 2. Send 100 NEXA to nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm\\n# 3. Retry immediately (0-conf accepted, <1s)\\ncurl -s https://nexapulse.kanohost.com/api/v1/data -H \\\"X-Payment-TxId: <64_CHAR_TXID>\\\" | jq .\",\"mcp\":\"// Add to Claude Desktop, Cursor, or Antigravity MCP config:\\n{\\n  \\\"mcpServers\\\": {\\n    \\\"nexapulse\\\": {\\n      \\\"command\\\": \\\"node\\\",\\n      \\\"args\\\": [\\\"/path/to/nexapulse/mcp/nexapulse-mcp.mjs\\\"],\\n      \\\"env\\\": {\\n        \\\"NEXAPULSE_URL\\\": \\\"https://nexapulse.kanohost.com\\\",\\n        \\\"NEXA_AGENT_WIF\\\": \\\"\\\"\\n      }\\n    }\\n  }\\n}\"};\n\nconst I18N = {\n  en: {\n    heroTitle: \"Real-Time Nexa Telemetry & 0-Conf AI Micropayment Gateway\",\n    heroSub: \"Live NEXA market intelligence, on-chain whale flows, and Nigerian USD/NGN P2P FX benchmarks — free for humans, pay-per-call via HTTP 402 (100 NEXA) for autonomous AI Agents.\",\n    ctaPlay: \"Test 402 Gateway\",\n    ctaCopy: \"Copy Merchant CashAddr\",\n    chartTitle: \"NEXA / USD 24h Price Action\",\n    chartSub: \"Interactive spot curve derived from live market feed & 24h delta\",\n    whalesTitle: \"Live On-Chain Whale Alerts\",\n    whalesSub: \"Top Nexa mainnet UTXO transfers & coinbase payouts scanned directly from Rostrum\",\n    fxTitle: \"Lagos USD / NGN P2P FX Desk\",\n    fxSub: \"Real-time P2P buy/sell spread vs official benchmark + instant NEXA converter\",\n    playTitle: \"Interactive HTTP 402 Micropayment Playground\",\n    playSub: \"Inspect the live x402-nexa-0conf challenge or verify a Nexa txid/txidem in under 1 second.\",\n    sdkTitle: \"Autonomous AI Agent & MCP Integration\",\n    sdkSub: \"Production libnexa-ts auto-payer, cURL flow, and Claude/Cursor MCP config.\",\n    btn402: \"1. Request 402 Invoice\",\n    btnVer: \"2. Verify & Unlock Data\",\n  },\n  ha: {\n    heroTitle: \"Bayanan Kasuwar Nexa Kai Tsaye & Kofar Biyan AI (HTTP 402)\",\n    heroSub: \"Farashin NEXA kai tsaye, manyan hada-hadar Whale akan blockchain, da farashin musayar USD/NGN P2P — kyauta ga mutane, biyan 100 NEXA nan take (0-conf) ga AI Agents.\",\n    ctaPlay: \"Gwada Biyan 402\",\n    ctaCopy: \"Kwafi Adireshin Wallet\",\n    chartTitle: \"Taswirar Farashin NEXA / USD (Awanni 24)\",\n    chartSub: \"Zane mai motsi da ke nuna yanayin farashin NEXA a Dala da Naira\",\n    whalesTitle: \"Manyan Hada-Hadar Whale (Live On-Chain)\",\n    whalesSub: \"Manyan turawa na gaske daga sabbin blocks na Nexa mainnet ta Rostrum\",\n    fxTitle: \"Farashin Musayar USD / NGN P2P\",\n    fxSub: \"Bambancin farashin saye da sayarwa a P2P da na'urar lissafin Naira zuwa NEXA\",\n    playTitle: \"Wurin Gwada Biyan HTTP 402 Kai Tsaye\",\n    playSub: \"Duba takardar biyan 402 ko sanya txid/txidem don tabbatarwa cikin daƙiƙa 1.\",\n    sdkTitle: \"Haɗa AI Agent da MCP Server\",\n    sdkSub: \"Lambar libnexa-ts, cURL, da tsarin MCP don AI Agents su rika biya da kansu.\",\n    btn402: \"1. Nemi Takardar 402\",\n    btnVer: \"2. Tabbatar & Buɗe Bayani\",\n  }\n};\n\nconst fUsd = (v) => v < 0.0001 ? \"$\" + v.toFixed(9) : \"$\" + v.toFixed(6);\nconst fCU = (v) => v >= 1e6 ? \"$\" + (v/1e6).toFixed(2) + \"M\" : v >= 1e3 ? \"$\" + (v/1e3).toFixed(1) + \"K\" : \"$\" + v.toFixed(2);\nconst fCN = (v) => v >= 1e9 ? (v/1e9).toFixed(2) + \"B\" : v >= 1e6 ? (v/1e6).toFixed(2) + \"M\" : v >= 1e3 ? (v/1e3).toFixed(1) + \"K\" : v.toLocaleString();\nconst fNgn = (v, d=2) => \"₦\" + Number(v).toLocaleString(\"en-NG\", { minimumFractionDigits: d, maximumFractionDigits: d });\nconst $ = (id) => document.getElementById(id);\n\nfunction highlightJson(obj) {\n  const raw = JSON.stringify(obj, null, 2)\n    .replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n  return raw.replace(\n    /(\"(\\\\u[a-zA-Z0-9]{4}|\\\\[^u]|[^\\\\\"])*\"(\\s*:)?|\\b(true|false|null)\\b|-?\\d+(?:\\.\\d*)?(?:[eE][+\\-]?\\d+)?)/g,\n    (m) => {\n      if (/^\"/.test(m)) {\n        if (/:$/.test(m)) return '<span class=\"jk\">' + m + '</span>';\n        return '<span class=\"js\">' + m + '</span>';\n      }\n      if (/true|false/.test(m)) return '<span class=\"jb\">' + m + '</span>';\n      if (/null/.test(m)) return '<span class=\"jl\">' + m + '</span>';\n      return '<span class=\"jn\">' + m + '</span>';\n    }\n  );\n}\n\nfunction buildSparkPoints(spotUsd, changePct, sparkline) {\n  if (Array.isArray(sparkline) && sparkline.length >= 6) return sparkline;\n  const pts = [];\n  const start = spotUsd / (1 + (changePct || 0) / 100);\n  const seed = Math.round(spotUsd * 1e10) || 3680;\n  for (let i = 0; i < 24; i++) {\n    const t = i / 23;\n    const wave = Math.sin(t * Math.PI * 3.2 + (seed % 7)) * 0.018 + Math.cos(t * Math.PI * 6.5) * 0.008;\n    const val = i === 23 ? spotUsd : Math.max(spotUsd * 0.7, start + (spotUsd - start) * t + spotUsd * wave * (1 - t * 0.5));\n    pts.push(val);\n  }\n  return pts;\n}\n\nfunction renderChart(s) {\n  const pts = buildSparkPoints(s.market.priceUsd, s.market.change24hPct, s.market.sparkline24h);\n  const min = Math.min(...pts), max = Math.max(...pts);\n  const pad = (max - min) || min * 0.02 || 1e-9;\n  const lo = min - pad * 0.15, hi = max + pad * 0.15;\n  const W = 640, H = 180;\n  const coords = pts.map((v, i) => ({\n    x: (i / (pts.length - 1)) * W,\n    y: H - ((v - lo) / (hi - lo)) * (H - 22) - 10,\n    v,\n    hr: 23 - i,\n  }));\n  const lineD = coords.map((c, i) => (i === 0 ? \"M\" : \"L\") + c.x.toFixed(1) + \",\" + c.y.toFixed(1)).join(\" \");\n  const areaD = lineD + \" L\" + W + \",\" + H + \" L0,\" + H + \" Z\";\n  const up = s.market.change24hPct >= 0;\n  const stroke = up ? \"#10b981\" : \"#f43f5e\";\n  const fillTop = up ? \"rgba(16,185,129,0.28)\" : \"rgba(244,63,94,0.26)\";\n\n  $(\"chart-hi\").textContent = \"24h High: \" + fUsd(max);\n  $(\"chart-lo\").textContent = \"24h Low: \" + fUsd(min);\n\n  const svg = $(\"price-svg\");\n  svg.innerHTML =\n    '<defs><linearGradient id=\"cg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"' + fillTop + '\"/><stop offset=\"100%\" stop-color=\"rgba(7,10,13,0)\"/></linearGradient></defs>' +\n    '<line x1=\"0\" y1=\"' + (H*0.25).toFixed(0) + '\" x2=\"' + W + '\" y2=\"' + (H*0.25).toFixed(0) + '\" stroke=\"rgba(255,255,255,0.045)\" stroke-dasharray=\"3 4\"/>' +\n    '<line x1=\"0\" y1=\"' + (H*0.55).toFixed(0) + '\" x2=\"' + W + '\" y2=\"' + (H*0.55).toFixed(0) + '\" stroke=\"rgba(255,255,255,0.045)\" stroke-dasharray=\"3 4\"/>' +\n    '<line x1=\"0\" y1=\"' + (H*0.85).toFixed(0) + '\" x2=\"' + W + '\" y2=\"' + (H*0.85).toFixed(0) + '\" stroke=\"rgba(255,255,255,0.045)\" stroke-dasharray=\"3 4\"/>' +\n    '<path d=\"' + areaD + '\" fill=\"url(#cg)\"/>' +\n    '<path d=\"' + lineD + '\" fill=\"none\" stroke=\"' + stroke + '\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>' +\n    '<circle id=\"ch-dot\" cx=\"' + coords[coords.length-1].x.toFixed(1) + '\" cy=\"' + coords[coords.length-1].y.toFixed(1) + '\" r=\"4.5\" fill=\"' + stroke + '\" stroke=\"#070a0d\" stroke-width=\"2\"/>' +\n    '<line id=\"ch-line\" x1=\"' + coords[coords.length-1].x.toFixed(1) + '\" y1=\"0\" x2=\"' + coords[coords.length-1].x.toFixed(1) + '\" y2=\"' + H + '\" stroke=\"rgba(255,255,255,0.16)\" stroke-dasharray=\"2 3\" style=\"opacity:0\"/>';\n\n  svg.onmousemove = (e) => {\n    const rect = svg.getBoundingClientRect();\n    const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));\n    const idx = Math.round(rx * (coords.length - 1));\n    const pt = coords[idx];\n    if (!pt) return;\n    const dot = $(\"ch-dot\"), ln = $(\"ch-line\");\n    dot.setAttribute(\"cx\", pt.x.toFixed(1)); dot.setAttribute(\"cy\", pt.y.toFixed(1));\n    ln.setAttribute(\"x1\", pt.x.toFixed(1)); ln.setAttribute(\"x2\", pt.x.toFixed(1)); ln.style.opacity = \"1\";\n    const ngn = pt.v * s.p2p_rates.p2pMidNgn;\n    $(\"chart-hover\").textContent = (pt.hr === 0 ? \"Now\" : \"-\" + pt.hr + \"h\") + \" · \" + fUsd(pt.v) + \" · ₦\" + ngn.toFixed(6);\n  };\n  svg.onmouseleave = () => {\n    const last = coords[coords.length - 1];\n    $(\"ch-dot\").setAttribute(\"cx\", last.x.toFixed(1)); $(\"ch-dot\").setAttribute(\"cy\", last.y.toFixed(1));\n    $(\"ch-line\").style.opacity = \"0\";\n    $(\"chart-hover\").textContent = \"Spot · \" + fUsd(s.market.priceUsd) + \" · ₦\" + s.market.priceNgn.toFixed(6);\n  };\n  $(\"chart-hover\").textContent = \"Spot · \" + fUsd(s.market.priceUsd) + \" · ₦\" + s.market.priceNgn.toFixed(6);\n}\n\nfunction applyLang() {\n  const t = I18N[LANG];\n  $(\"hero-title\").textContent = t.heroTitle;\n  $(\"hero-sub\").textContent = t.heroSub;\n  $(\"cta-play\").textContent = t.ctaPlay;\n  $(\"cta-copy\").textContent = t.ctaCopy;\n  $(\"t-chart\").textContent = t.chartTitle;\n  $(\"s-chart\").textContent = t.chartSub;\n  $(\"t-whales\").textContent = t.whalesTitle;\n  $(\"s-whales\").textContent = t.whalesSub;\n  $(\"t-fx\").textContent = t.fxTitle;\n  $(\"s-fx\").textContent = t.fxSub;\n  $(\"t-play\").textContent = t.playTitle;\n  $(\"s-play\").textContent = t.playSub;\n  $(\"t-sdk\").textContent = t.sdkTitle;\n  $(\"s-sdk\").textContent = t.sdkSub;\n  $(\"b402\").textContent = t.btn402;\n  $(\"bver\").textContent = t.btnVer;\n  $(\"lang-en\").className = LANG === \"en\" ? \"active\" : \"\";\n  $(\"lang-ha\").className = LANG === \"ha\" ? \"active\" : \"\";\n}\n\nfunction setStep(step) {\n  [1, 2, 3].forEach((n) => {\n    const el = $(\"step-\" + n);\n    if (!el) return;\n    el.className = \"step-pill\" + (n < step ? \" done\" : n === step ? \" active\" : \"\");\n  });\n}\n\nfunction draw() {\n  const s = ST.snapshot, g = ST.gateway;\n  const ch = s.market.change24hPct;\n\n  // Top live ticker strip\n  $(\"tk-usd\").textContent = fUsd(s.market.priceUsd);\n  $(\"tk-chg\").textContent = (ch >= 0 ? \"+\" : \"\") + ch.toFixed(2) + \"%\";\n  $(\"tk-chg\").style.color = ch >= 0 ? \"#34d399\" : \"#fb7185\";\n  $(\"tk-ngn\").textContent = fNgn(s.p2p_rates.p2pMidNgn);\n  $(\"tk-blk\").textContent = \"#\" + s.network.blockHeight.toLocaleString();\n  $(\"tk-mem\").textContent = (s.network.mempoolTxCount ?? 0) + \" txs\";\n  $(\"tk-set\").textContent = g.settledPayments + \" paid · \" + g.totalNexaEarned.toLocaleString() + \" NEXA\";\n\n  $(\"fmode\").textContent = s.cache.mode.toUpperCase();\n  $(\"fdot\").style.background = s.cache.mode === \"live\" ? \"#10b981\" : s.cache.mode === \"degraded\" ? \"#f59e0b\" : \"#94a3b8\";\n  $(\"cmeta\").textContent = \"5m Edge Cache · Age \" + s.cache.ageSeconds + \"s\";\n\n  $(\"kchg\").textContent = (ch >= 0 ? \"+\" : \"\") + ch.toFixed(2) + \"%\";\n  $(\"kchg\").className = \"tag fm \" + (ch >= 0 ? \"te\" : \"tr\");\n  $(\"kusd\").textContent = fUsd(s.market.priceUsd);\n  $(\"kngn\").textContent = \"₦\" + s.market.priceNgn.toFixed(6) + \" / NEXA\";\n  $(\"kvol\").textContent = \"24h Vol \" + fCU(s.market.volume24hUsd);\n  $(\"kmcap\").textContent = \"MCap \" + fCU(s.market.marketCapUsd);\n\n  $(\"kmid\").textContent = fNgn(s.p2p_rates.p2pMidNgn);\n  $(\"koff\").textContent = \"Official \" + fNgn(s.p2p_rates.officialBenchmarkNgn) + \" (+\" + s.p2p_rates.premiumOverOfficialPct.toFixed(2) + \"%)\";\n  $(\"kbuy\").textContent = \"Buy \" + fNgn(s.p2p_rates.p2pBuyNgn, 0);\n  $(\"ksell\").textContent = \"Sell \" + fNgn(s.p2p_rates.p2pSellNgn, 0);\n  $(\"kspr\").textContent = \"Spread \" + s.p2p_rates.spreadPct + \"%\";\n\n  $(\"khgt\").textContent = \"#\" + s.network.blockHeight.toLocaleString();\n  $(\"kmem\").textContent = (s.network.mempoolTxCount ?? 0) + \" mempool · \" + s.network.hashrateThs.toFixed(2) + \" TH/s\";\n  $(\"knsrc\").textContent = s.network.source;\n  $(\"knlat\").textContent = s.network.rostrumLatencyMs > 0 ? s.network.rostrumLatencyMs + \"ms\" : \"cached\";\n\n  $(\"kcall\").textContent = \"≈ ₦\" + s.p2p_rates.ngnPer100Nexa.toFixed(4) + \" / API call\";\n  $(\"kset\").textContent = \"Settled: \" + g.settledPayments;\n  $(\"kearn\").textContent = \"Earned: \" + g.totalNexaEarned.toLocaleString() + \" NEXA\";\n\n  $(\"fxb\").textContent = fNgn(s.p2p_rates.p2pBuyNgn, 1);\n  $(\"fxs\").textContent = fNgn(s.p2p_rates.p2pSellNgn, 1);\n  $(\"fxo\").textContent = fNgn(s.p2p_rates.officialBenchmarkNgn, 1);\n  $(\"fx1k\").textContent = \"₦1,000 ≈ \" + s.p2p_rates.nexaPer1000Ngn.toLocaleString() + \" NEXA\";\n  $(\"fxsrc\").textContent = s.p2p_rates.source;\n\n  renderChart(s);\n\n  const anyLive = s.whales.some((w) => w.isLiveOnChain);\n  $(\"wbadge\").textContent = anyLive ? \"LIVE ON-CHAIN · 8 BLOCKS + MEMPOOL\" : \"BENCHMARK FEED\";\n  $(\"wbadge\").className = \"tag fm \" + (anyLive ? \"te\" : \"tm\");\n\n  const maxWhale = Math.max(...s.whales.map((w) => w.amountNexa), 1);\n  $(\"wtb\").innerHTML = s.whales.map((w) => {\n    const bm = { exchange_outflow:[\"Consolidation\",\"te\"], exchange_inflow:[\"Mempool 0-conf\",\"tr\"], mining_payout:[\"Mining Payout\",\"tg\"], whale_transfer:[\"Whale Flow\",\"ts\"] };\n    const [lb, cl] = bm[w.direction] || bm.whale_transfer;\n    const m = Math.max(1, Math.round((Date.now() - new Date(w.timestampIso).getTime()) / 60000));\n    const linkHash = w.txidem || w.txid;\n    const pct = Math.max(8, Math.round((w.amountNexa / maxWhale) * 100));\n    return '<tr>' +\n      '<td><div style=\"display:flex;gap:.45rem;align-items:center;flex-wrap:wrap\"><span class=\"tag ' + cl + '\">' + lb + '</span><a class=\"fm txlink\" target=\"_blank\" rel=\"noreferrer\" href=\"https://explorer.nexa.org/tx/' + linkHash + '\">' + linkHash.slice(0,10) + '… ↗</a></div>' +\n      '<div style=\"margin-top:5px;font-size:11px;color:var(--tx2)\">' + w.fromLabel + ' <span style=\"color:var(--tx3)\">→</span> <span style=\"color:#e2e8f0\">' + w.toLabel + '</span></div></td>' +\n      '<td class=\"fm\"><div style=\"font-weight:600;color:#f8fafc\">' + fCN(w.amountNexa) + ' <span style=\"font-size:10px;color:var(--tx3);font-weight:400\">NEXA</span></div>' +\n      '<div class=\"vbar\"><span style=\"width:' + pct + '%\"></span></div></td>' +\n      '<td class=\"fm\"><div style=\"color:#f1f5f9\">$' + Number(w.amountUsd).toLocaleString(\"en-US\",{minimumFractionDigits:2,maximumFractionDigits:2}) + '</div>' +\n      '<div style=\"font-size:11px;color:#fbbf24\">' + fNgn(w.amountNgn,0) + '</div></td>' +\n      '<td class=\"fm\" style=\"text-align:right\"><div style=\"color:' + (w.confirmations===0?\"#34d399\":\"#cbd5e1\") + '\">' + (w.confirmations===0?\"0-conf\":w.confirmations===1?\"1 conf\":w.confirmations+\" confs\") + '</div>' +\n      '<div style=\"font-size:11px;color:var(--tx3)\">' + m + 'm ago</div></td></tr>';\n  }).join(\"\");\n\n  conv();\n}\n\nfunction conv() {\n  const v = Math.max(0, Number($(\"fxin\").value) || 0), mid = ST.snapshot.p2p_rates.p2pMidNgn, p = ST.snapshot.market.priceUsd;\n  const u = FXC === \"USD\" ? v : (mid > 0 ? v / mid : 0), n = FXC === \"USD\" ? v * mid : v, x = p > 0 ? u / p : 0;\n  $(\"cvu\").textContent = \"$\" + u.toLocaleString(\"en-US\",{minimumFractionDigits:2,maximumFractionDigits:2});\n  $(\"cvn\").textContent = fNgn(n);\n  $(\"cvx\").textContent = Math.round(x).toLocaleString() + \" NEXA\";\n}\n\nasync function sync(force) {\n  $(\"sync\").disabled = true; $(\"sync\").textContent = \"Syncing...\";\n  try {\n    const r = await fetch(force ? \"/api/public/stats?refresh=1\" : \"/api/public/stats\", { cache:\"no-store\" });\n    if (r.ok) { ST = await r.json(); draw(); }\n  } finally {\n    $(\"sync\").disabled = false; $(\"sync\").textContent = \"Sync\";\n  }\n}\n\nasync function callApi(withTx) {\n  const t0 = performance.now(), h = { Accept:\"application/json\" }, tx = $(\"txin\").value.trim();\n  if (withTx && !tx) { $(\"rst\").textContent = \"Enter txid first\"; $(\"rst\").className = \"tag tr fm\"; return; }\n  if (withTx) { h[\"X-Payment-TxId\"] = tx; setStep(2); } else { setStep(1); }\n  $(\"rep\").textContent = EP; $(\"rst\").textContent = \"Verifying...\"; $(\"rst\").className = \"tag tm fm\";\n  $(\"b402\").disabled = true; $(\"bver\").disabled = true;\n  try {\n    const r = await fetch(EP, { headers: h, cache:\"no-store\" });\n    const ms = (performance.now() - t0).toFixed(0), j = await r.json().catch(() => ({ error:\"non_json\" }));\n    $(\"rlat\").textContent = ms + \" ms\";\n    $(\"rst\").textContent = \"HTTP \" + r.status + \" \" + (r.status===200?\"OK\":r.status===402?\"Payment Required\":r.status===409?\"Replay Blocked\":r.statusText);\n    $(\"rst\").className = \"tag fm \" + (r.status===200?\"te\":r.status===402?\"tg\":\"tr\");\n    const keys = [\"x-payment-protocol\",\"x-payment-chain\",\"x-payment-recipient\",\"x-payment-amount-nexa\",\"x-payment-verified\",\"x-payment-confirmations\"];\n    const hl = keys.map((k) => {\n      const v = r.headers.get(k);\n      return v ? '<div><span class=\"jk\">' + k + ':</span> <span class=\"js\">' + v + '</span></div>' : \"\";\n    }).filter(Boolean);\n    $(\"rhdr\").style.display = hl.length ? \"block\" : \"none\";\n    $(\"rhdr\").innerHTML = hl.join(\"\");\n    $(\"rbody\").innerHTML = highlightJson(j);\n    if (r.status === 200) { setStep(3); sync(false); }\n    else if (r.status === 402) { setStep(1); }\n  } catch (err) {\n    $(\"rst\").textContent = \"Network Error\"; $(\"rst\").className = \"tag tr fm\";\n    $(\"rbody\").innerHTML = highlightJson({ error: \"network_error\", message: String(err) });\n  } finally {\n    $(\"b402\").disabled = false; $(\"bver\").disabled = false;\n  }\n}\n\nfunction setTab(t) {\n  TAB = t;\n  $(\"scode\").textContent = CODE[t];\n  [\"lib\",\"curl\",\"mcp\"].forEach((k) => { $(\"s-\" + k).className = k === t ? \"active\" : \"\"; });\n}\n\n$(\"sync\").onclick = () => sync(true);\n$(\"lang-en\").onclick = () => { LANG = \"en\"; applyLang(); };\n$(\"lang-ha\").onclick = () => { LANG = \"ha\"; applyLang(); };\n$(\"fxin\").oninput = conv;\n$(\"cu\").onclick = () => { FXC=\"USD\"; $(\"cu\").className=\"active\"; $(\"cn\").className=\"\"; conv(); };\n$(\"cn\").onclick = () => { FXC=\"NGN\"; $(\"cn\").className=\"active\"; $(\"cu\").className=\"\"; conv(); };\ndocument.querySelectorAll(\"[data-preset]\").forEach((btn) => {\n  btn.onclick = () => {\n    FXC = btn.getAttribute(\"data-curr\");\n    $(\"fxin\").value = btn.getAttribute(\"data-preset\");\n    $(\"cu\").className = FXC === \"USD\" ? \"active\" : \"\";\n    $(\"cn\").className = FXC === \"NGN\" ? \"active\" : \"\";\n    conv();\n  };\n});\n$(\"ep1\").onclick = () => { EP=\"/api/v1/data\"; $(\"ep1\").className=\"active\"; $(\"ep2\").className=\"\"; };\n$(\"ep2\").onclick = () => { EP=\"/api/v1/pulse\"; $(\"ep2\").className=\"active\"; $(\"ep1\").className=\"\"; };\n$(\"b402\").onclick = () => callApi(false);\n$(\"bver\").onclick = () => callApi(true);\n$(\"txin\").addEventListener(\"keydown\", (e) => { if (e.key === \"Enter\") callApi(true); });\nconst copyMerchant = async (btn, resetText) => {\n  await navigator.clipboard.writeText($(\"maddr\").textContent.trim()).catch(()=>{});\n  btn.textContent = \"Copied!\";\n  setTimeout(() => { btn.textContent = resetText; }, 1500);\n};\n$(\"cpaddr\").onclick = () => copyMerchant($(\"cpaddr\"), \"Copy\");\n$(\"cta-copy\").onclick = () => copyMerchant($(\"cta-copy\"), I18N[LANG].ctaCopy);\n$(\"s-lib\").onclick = () => setTab(\"lib\");\n$(\"s-curl\").onclick = () => setTab(\"curl\");\n$(\"s-mcp\").onclick = () => setTab(\"mcp\");\n$(\"cpcode\").onclick = async () => { await navigator.clipboard.writeText(CODE[TAB]).catch(()=>{}); $(\"cpcode\").textContent=\"Copied!\"; setTimeout(()=>$(\"cpcode\").textContent=\"Copy Code\",1500); };\n\nsetTab(\"lib\");\napplyLang();\ndraw();\n\n</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML=\"window.__CF$cv$params={r:'a71fea9d6f6e6690',t:'MTc5ODYyMTg3OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71fea9d6f6e6690',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);\";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body></html>";
+const FAVICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#061a14" stroke="#10b981" stroke-width="2"/><text x="16" y="21" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#34d399">NP</text></svg>';
+
+const FAVICON_URI = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
+
+const CLIENT_SCRIPT = `
+let ST = __BOOT_JSON__;
+let EP = "/api/v1/data";
+
+const CODE = {
+  lib: [
+    'import { PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";',
+    'import WebSocket from "ws";',
+    '',
+    'const GATEWAY = "https://nexapulse.kanohost.com/api/v1/mempool";',
+    'const ROSTRUM = "wss://electrum.nexa.org:20004";',
+    '',
+    'async function broadcast(rawHex) {',
+    '  return new Promise((res, rej) => {',
+    '    const ws = new WebSocket(ROSTRUM);',
+    '    ws.on("open", () => ws.send(JSON.stringify({',
+    '      jsonrpc: "2.0", id: 1, method: "blockchain.transaction.broadcast", params: [rawHex]',
+    '    })));',
+    '    ws.on("message", (m) => {',
+    '      const j = JSON.parse(m.toString()); ws.close();',
+    '      j.error ? rej(new Error(j.error.message)) : res(j.result);',
+    '    });',
+    '    ws.on("error", rej);',
+    '  });',
+    '}',
+    '',
+    'export async function fetchPaidIntel(wif, utxo) {',
+    '  const r1 = await fetch(GATEWAY);',
+    '  if (r1.status !== 402) return r1.json();',
+    '  const { payment } = await r1.json();',
+    '  const tx = new TransactionBuilder()',
+    '    .from(utxo)',
+    '    .to(payment.recipient_address, UnitUtils.parseNEXA(payment.amount_nexa))',
+    '    .change(utxo.address)',
+    '    .feePerByte(3)',
+    '    .sign(PrivateKey.fromWIF(wif))',
+    '    .build();',
+    '  const txid = await broadcast(tx.checkedSerialize());',
+    '  const r2 = await fetch(GATEWAY, { headers: { "X-Payment-TxId": txid } });',
+    '  return r2.json();',
+    '}'
+  ].join("\\n"),
+  curl: [
+    '# 1. Request HTTP 402 invoice from any global intelligence endpoint',
+    'curl -i https://nexapulse.kanohost.com/api/v1/data',
+    '',
+    '# Endpoints: /api/v1/data | /api/v1/pulse | /api/v1/mempool | /api/v1/tokens',
+    '# 2. Send required NEXA (0-conf accepted, <1s) to merchant CashAddr',
+    '# 3. Retry immediately with X-Payment-TxId:',
+    'curl -s https://nexapulse.kanohost.com/api/v1/mempool -H "X-Payment-TxId: <64_CHAR_TXID>" | jq .'
+  ].join("\\n"),
+  webhook: [
+    '# Subscribe an HTTPS endpoint to live Nexa whale & token alerts (x402-gated)',
+    'curl -X POST https://nexapulse.kanohost.com/api/v1/webhooks \\\\',
+    '  -H "Content-Type: application/json" \\\\',
+    '  -H "X-Payment-TxId: <64_CHAR_TXID>" \\\\',
+    '  -d \'{"url":"https://your-bot.example/alerts","min_amount_nexa":5000000,"event_type":"all"}\' | jq .'
+  ].join("\\n"),
+  mcp: JSON.stringify({
+    mcpServers: {
+      nexapulse: {
+        command: "node",
+        args: ["/path/to/nexapulse/mcp/nexapulse-mcp.mjs"],
+        env: {
+          NEXAPULSE_URL: "https://nexapulse.kanohost.com",
+          NEXA_AGENT_WIF: ""
+        }
+      }
+    }
+  }, null, 2)
+};
+
+function $(id) { return document.getElementById(id); }
+function fUsd(v) { return v < 0.0001 ? "$" + v.toFixed(9) : v < 1 ? "$" + v.toFixed(6) : "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fCompactUsd(v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(1) + "K" : "$" + v.toFixed(2); }
+function fNexa(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + "B NEXA" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M NEXA" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K NEXA" : v.toLocaleString() + " NEXA"; }
+function fAge(iso) { const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + "m ago" : Math.round(s / 3600) + "h ago"; }
+function esc(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+function highlightJson(obj) {
+  const txt = esc(JSON.stringify(obj, null, 2));
+  return txt.replace(/("(?:\\\\u[\\da-fA-F]{4}|\\\\[^u]|[^\\\\"])*"(?:\\s*:)?|\\b(?:true|false|null)\\b|-?\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?)/g, function(m) {
+    if (/^"/.test(m)) return /:$/.test(m) ? '<span class="jk">' + m + '</span>' : '<span class="js">' + m + '</span>';
+    if (/true|false/.test(m)) return '<span class="jb">' + m + '</span>';
+    if (/null/.test(m)) return '<span class="jz">' + m + '</span>';
+    return '<span class="jn">' + m + '</span>';
+  });
+}
+
+function setStep(step) {
+  [1, 2, 3].forEach(function(n) {
+    const el = $("step-" + n);
+    if (!el) return;
+    el.className = "step-pill" + (n < step ? " done" : n === step ? " active" : "");
+  });
+}
+
+let CHART_PTS = [];
+function renderChart(s) {
+  const price = s.market.priceUsd;
+  const btc = s.market.priceBtc || 0;
+  const chg = s.market.change24hPct;
+  const pos = chg >= 0;
+  const denom = 1 + chg / 100;
+  const startP = denom > 0.1 ? price / denom : price;
+  const btcRatio = price > 0 ? btc / price : 0;
+  const count = 25;
+  const raw = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const lin = startP + (price - startP) * t;
+    const wave = Math.sin(t * Math.PI * 3.1) * 0.014 + Math.cos(t * Math.PI * 6.4) * 0.0055;
+    const val = i === count - 1 ? price : Math.max(price * 0.4, lin * (1 + wave * Math.sin(t * Math.PI)));
+    raw.push({ h: i - (count - 1), p: val, b: val * btcRatio });
+  }
+  const vals = raw.map(function(x) { return x.p; });
+  const mn = Math.min.apply(null, vals);
+  const mx = Math.max.apply(null, vals);
+  const span = Math.max(mx - mn, price * 0.01);
+  const W = 900, H = 180, PX = 12, PT = 18, PB = 20;
+  CHART_PTS = raw.map(function(d, idx) {
+    return {
+      h: d.h, p: d.p, b: d.b,
+      x: PX + (idx / (count - 1)) * (W - PX * 2),
+      y: H - PB - ((d.p - mn) / span) * (H - PT - PB)
+    };
+  });
+  const line = CHART_PTS.map(function(pt, i) { return (i ? "L" : "M") + pt.x.toFixed(1) + "," + pt.y.toFixed(1); }).join(" ");
+  const last = CHART_PTS[CHART_PTS.length - 1];
+  const area = line + " L" + last.x.toFixed(1) + "," + H + " L" + CHART_PTS[0].x.toFixed(1) + "," + H + " Z";
+  const stroke = pos ? "#34d399" : "#fbbf24";
+  const gradTop = pos ? "#10b981" : "#f59e0b";
+  $("chart-svg").innerHTML =
+    '<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="' + gradTop + '" stop-opacity="0.32"/>' +
+    '<stop offset="100%" stop-color="' + gradTop + '" stop-opacity="0.01"/></linearGradient></defs>' +
+    '<path d="' + area + '" fill="url(#cg)"/>' +
+    '<path d="' + line + '" fill="none" stroke="' + stroke + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<line id="ch-line" x1="0" y1="10" x2="0" y2="170" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3 3" style="display:none"/>' +
+    '<circle id="ch-dot" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="4.5" fill="' + stroke + '" stroke="#070a0d" stroke-width="2"/>';
+  $("chart-readout").textContent = "Spot " + fUsd(price) + " · Hover curve to inspect";
+  $("chart-live-lbl").style.color = stroke;
+}
+
+function render() {
+  const s = ST.snapshot;
+  const g = ST.gateway;
+  const inv = g.invoice;
+  const pos = s.market.change24hPct >= 0;
+  const satsBtc = s.market.priceBtc > 0 ? (s.market.priceBtc * 1e8).toFixed(6) + " sats" : "—";
+
+  $("tk-usd").textContent = fUsd(s.market.priceUsd);
+  $("tk-chg").textContent = (pos ? "+" : "") + s.market.change24hPct.toFixed(2) + "%";
+  $("tk-chg").style.color = pos ? "#34d399" : "#fb7185";
+  $("tk-btc").textContent = satsBtc;
+  $("tk-blk").textContent = "#" + s.network.blockHeight.toLocaleString();
+  $("tk-mem").textContent = s.mempool.txCount + " txs";
+  $("tk-avg").textContent = s.blockStats.avgBlockTimeSec + "s";
+  $("tk-x402").textContent = Number(inv.amount_nexa).toLocaleString() + " NEXA (~$" + inv.amount_usd_estimate.toFixed(5) + ")";
+  $("tk-gw").textContent = g.settledPayments + " paid · " + g.activeWebhooks + " webhooks";
+
+  $("feed-dot").style.background = s.cache.mode === "live" ? "#34d399" : s.cache.mode === "degraded" ? "#fbbf24" : "#94a3b8";
+  $("feed-mode").textContent = s.cache.mode.toUpperCase();
+  $("feed-age").textContent = "Age " + s.cache.ageSeconds + "s" + (s.cache.responseLatencyMs ? " · " + s.cache.responseLatencyMs + "ms" : "");
+
+  $("kp").textContent = fUsd(s.market.priceUsd);
+  $("kchg").textContent = (pos ? "+" : "") + s.market.change24hPct.toFixed(2) + "%";
+  $("kchg").className = "tag fm " + (pos ? "te" : "tr");
+  $("kbtc").textContent = s.market.priceBtc > 0 ? s.market.priceBtc.toFixed(12) + " BTC" : "—";
+  $("kvol").textContent = "24h Vol: " + fCompactUsd(s.market.volume24hUsd);
+  $("kmcap").textContent = "MCap: " + fCompactUsd(s.market.marketCapUsd);
+
+  $("khgt").textContent = "#" + s.network.blockHeight.toLocaleString();
+  $("khash").textContent = s.network.hashrateThs.toFixed(2) + " TH/s · diff " + s.network.difficulty.toFixed(3);
+  $("kavg").textContent = "Avg " + s.blockStats.avgBlockTimeSec + "s / blk";
+  $("ktxb").textContent = s.blockStats.avgTxPerBlock + " txs / blk";
+
+  $("kmem").textContent = s.mempool.txCount + " pending";
+  $("kvel").textContent = s.mempool.velocityTxsPerMin + " txs/min · " + s.mempool.relayFeeNexaPerKb + " NEXA/KB";
+  $("kconf").textContent = "Est. confirm: " + s.mempool.estimatedConfirmBlocks + " blk";
+  $("klat").textContent = s.network.rostrumLatencyMs > 0 ? s.network.rostrumLatencyMs + "ms" : "cached";
+
+  $("kgw-badge").textContent = inv.pricing_mode === "dynamic_usd" ? "USD-PEGGED" : "0-CONF";
+  $("kgw-amt").innerHTML = Number(inv.amount_nexa).toLocaleString() + ' NEXA <span style="font-size:12px;color:var(--tx2);font-weight:400">/ call</span>';
+  $("kgw-usd").textContent = "≈ $" + inv.amount_usd_estimate.toFixed(6) + " USD / call";
+  $("kset").textContent = "Settled: " + g.settledPayments;
+  $("khooks").textContent = "Hooks: " + g.activeWebhooks;
+  $("kearn").textContent = g.totalNexaEarned.toLocaleString() + " NEXA";
+
+  $("inv-amt").textContent = Number(inv.amount_nexa).toLocaleString() + " NEXA";
+  $("inv-usd").textContent = "~$" + inv.amount_usd_estimate.toFixed(6) + " USD · " + (inv.pricing_mode === "dynamic_usd" ? "USD-pegged" : "fixed");
+  $("inv-sats").textContent = inv.amount_satoshis.toLocaleString() + " sats";
+  $("maddr").textContent = inv.recipient_address;
+  $("step2-title").textContent = Number(inv.amount_nexa).toLocaleString() + " NEXA";
+
+  $("tier-001").textContent = inv.dynamic_usd_preview_nexa.tier_pulse_001.toLocaleString() + " NEXA";
+  $("tier-005").textContent = inv.dynamic_usd_preview_nexa.tier_data_005.toLocaleString() + " NEXA";
+  $("tier-025").textContent = inv.dynamic_usd_preview_nexa.tier_webhook_025.toLocaleString() + " NEXA";
+  $("wh-badge").textContent = g.activeWebhooks + " ACTIVE HOOKS";
+
+  renderChart(s);
+
+  const anyLive = s.whales.some(function(w) { return w.isLiveOnChain; });
+  $("wbadge").textContent = anyLive ? "LIVE · " + (s.blockStats.blocksSampled || 10) + " BLOCKS + MEMPOOL" : "BENCHMARK FEED";
+  $("wbadge").className = "tag fm " + (anyLive ? "te" : "tm");
+  const maxW = Math.max.apply(null, s.whales.map(function(w) { return w.amountNexa; }).concat([1]));
+  $("wtb").innerHTML = s.whales.map(function(w) {
+    const bm = {
+      consolidation: ["Consolidation", "te"],
+      mempool_0conf: ["Mempool 0-conf", "tr"],
+      mining_payout: ["Mining Payout", "tg"],
+      whale_transfer: ["Whale Flow", "ts"]
+    }[w.direction] || ["Whale Flow", "ts"];
+    const pct = Math.max(8, Math.round((w.amountNexa / maxW) * 100));
+    const confTxt = w.confirmations === 0 ? "0-conf" : w.confirmations === 1 ? "1 conf" : w.confirmations + " confs";
+    return '<tr><td><div style="display:flex;align-items:center;gap:.45rem"><span class="tag ' + bm[1] + '">' + bm[0] + '</span>' +
+      '<a href="https://explorer.nexa.org/tx/' + w.txid + '" target="_blank" rel="noreferrer" class="fm" style="font-size:11px;color:var(--tx3)">' + w.txid.slice(0, 8) + '… ↗</a></div>' +
+      '<div style="margin-top:4px;font-size:11.5px;color:var(--tx2)">' + esc(w.fromLabel) + ' → <span style="color:var(--tx1)">' + esc(w.toLabel) + '</span></div></td>' +
+      '<td class="fm" style="font-weight:600"><div>' + fNexa(w.amountNexa) + '</div><div class="vbar"><span style="width:' + pct + '%"></span></div></td>' +
+      '<td class="fm"><div>$' + w.amountUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</div>' +
+      '<div style="font-size:11px;color:var(--tx3)">' + (w.sizeBytes ? w.sizeBytes + ' B' : 'on-chain') + '</div></td>' +
+      '<td class="fm" style="text-align:right"><div style="color:' + (w.confirmations === 0 ? "#34d399" : "#cbd5e1") + '">' + confTxt + '</div>' +
+      '<div style="font-size:11px;color:var(--tx3)">' + fAge(w.timestampIso) + '</div></td></tr>';
+  }).join("");
+
+  $("bt-badge").textContent = s.blockStats.txsInWindow + " TXS / " + (s.blockStats.blocksSampled || 10) + " BLK";
+  $("bt-int").textContent = s.blockStats.avgBlockTimeSec + "s";
+  $("bt-sz").textContent = (s.blockStats.avgBlockSizeBytes / 1024).toFixed(2) + " KB";
+  $("bt-fee").textContent = s.mempool.relayFeeNexaPerKb;
+  $("bt-cw").textContent = "Chainwork: " + s.blockStats.chainworkPrefix + "…";
+  $("bt-node").textContent = s.network.rostrumNode;
+  $("fnode").textContent = "Rostrum: " + s.network.rostrumNode;
+
+  const blks = (s.recentBlocks || []).slice(0, 8);
+  const maxTx = Math.max.apply(null, blks.map(function(b) { return b.txCount; }).concat([1]));
+  $("blk-list").innerHTML = blks.length
+    ? blks.map(function(b) {
+        const w = Math.max(6, Math.round((b.txCount / maxTx) * 100));
+        return '<div class="brow fm"><a href="https://explorer.nexa.org/block/' + b.hash + '" target="_blank" rel="noreferrer" style="color:#6ee7b7;font-weight:500">#' + b.height.toLocaleString() + '</a>' +
+          '<div class="bbar"><span style="width:' + w + '%"></span></div>' +
+          '<span style="width:48px;text-align:right;color:var(--tx1)">' + b.txCount + ' tx</span>' +
+          '<span style="width:58px;text-align:right;color:var(--tx3)">' + b.sizeBytes + ' B</span></div>';
+      }).join("")
+    : '<div class="inset" style="padding:1rem;text-align:center;color:var(--tx2);font-size:12px">Waiting for live Rostrum block headers.</div>';
+
+  $("tok-badge").textContent = s.tokens.activeTokenCount + " ACTIVE";
+  $("tok-src").textContent = s.tokens.source;
+  if (s.tokens.items && s.tokens.items.length > 0) {
+    $("tok-body").innerHTML = s.tokens.items.slice(0, 6).map(function(t) {
+      return '<div class="trow"><div style="min-width:0"><div style="display:flex;align-items:center;gap:.45rem">' +
+        '<span class="tag ts fm">' + esc(t.ticker) + '</span>' +
+        '<strong style="font-size:12.5px">' + esc(t.name) + '</strong>' +
+        (t.isAuthority ? '<span class="tag tg fm">AUTH</span>' : '') + '</div>' +
+        '<div class="fm" style="margin-top:4px;font-size:11px;color:var(--tx3);overflow:hidden;text-overflow:ellipsis">' + esc(t.groupAddress) + '</div></div>' +
+        '<div class="fm" style="text-align:right;flex-shrink:0"><div>' + esc(t.quantity) + '</div>' +
+        '<a href="https://explorer.nexa.org/tx/' + t.txid + '" target="_blank" rel="noreferrer" style="font-size:10.5px;color:#34d399">' + t.txid.slice(0, 8) + '… ↗</a></div></div>';
+    }).join("");
+  } else {
+    $("tok-body").innerHTML = '<div class="inset" style="padding:1.15rem">' +
+      '<div class="fm" style="font-size:12px;color:#e2e8f0">No native group/token outputs in the latest ' + (s.tokens.scannedBlocks || 10) + ' mainnet blocks</div>' +
+      '<p style="margin:.45rem 0 0;font-size:12px;line-height:1.55;color:var(--tx2)">NexaPulse scanned <strong>' + (s.tokens.scannedTxs || 0) + '</strong> live transactions (mempool + recent blocks) directly on Rostrum looking for <code class="fm">token_id_hex</code> and <code class="fm">group</code> outputs. New mints, NFT transfers, and DEX swaps surface here and in <code class="fm" style="color:#6ee7b7">GET /api/v1/tokens</code>.</p>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.75rem" class="fm">' +
+      '<span class="tag tm">Blocks: ' + s.tokens.scannedBlocks + '</span>' +
+      '<span class="tag tm">Txs: ' + s.tokens.scannedTxs + '</span>' +
+      '<span class="tag ts">/api/v1/tokens</span></div></div>';
+  }
+}
+
+$("chart-svg").addEventListener("mousemove", function(e) {
+  if (!CHART_PTS.length) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(r.width, 1)));
+  const pt = CHART_PTS[Math.round(ratio * (CHART_PTS.length - 1))];
+  const l = $("ch-line"), d = $("ch-dot");
+  if (l && d) {
+    l.style.display = "block";
+    l.setAttribute("x1", pt.x.toFixed(1));
+    l.setAttribute("x2", pt.x.toFixed(1));
+    d.setAttribute("cx", pt.x.toFixed(1));
+    d.setAttribute("cy", pt.y.toFixed(1));
+  }
+  $("chart-readout").textContent = (pt.h === 0 ? "Now" : pt.h + "h") + " · " + fUsd(pt.p) + " · " + (pt.b * 1e8).toFixed(6) + " sats";
+});
+$("chart-svg").addEventListener("mouseleave", function() {
+  const l = $("ch-line"), d = $("ch-dot");
+  if (l) l.style.display = "none";
+  if (d && CHART_PTS.length) {
+    const last = CHART_PTS[CHART_PTS.length - 1];
+    d.setAttribute("cx", last.x.toFixed(1));
+    d.setAttribute("cy", last.y.toFixed(1));
+  }
+  $("chart-readout").textContent = "Spot " + fUsd(ST.snapshot.market.priceUsd) + " · Hover curve to inspect";
+});
+
+$("sync").onclick = async function() {
+  const b = $("sync");
+  b.disabled = true; b.textContent = "Syncing...";
+  try {
+    const r = await fetch("/api/public/stats?refresh=1", { cache: "no-store" });
+    if (r.ok) { ST = await r.json(); render(); }
+  } finally { b.disabled = false; b.textContent = "Sync"; }
+};
+
+function copyText(txt, btn, idleTxt) {
+  navigator.clipboard.writeText(txt).then(function() {
+    btn.textContent = "Copied!";
+    setTimeout(function() { btn.textContent = idleTxt; }, 1600);
+  }).catch(function() {});
+}
+$("cpaddr").onclick = function() { copyText(ST.gateway.invoice.recipient_address, $("cpaddr"), "Copy"); };
+$("hero-copy").onclick = function() { copyText(ST.gateway.invoice.recipient_address, $("hero-copy"), "Copy Merchant CashAddr"); };
+
+document.querySelectorAll("[data-ep]").forEach(function(btn) {
+  btn.onclick = function() {
+    EP = btn.getAttribute("data-ep");
+    $("rep").textContent = EP;
+    document.querySelectorAll("[data-ep]").forEach(function(x) {
+      x.className = x === btn ? "active" : "";
+    });
+  };
+});
+
+async function runPay(mode) {
+  const b402 = $("b402"), bv = $("bver");
+  b402.disabled = true; bv.disabled = true;
+  setStep(mode === "verify" ? 2 : 1);
+  const t0 = performance.now();
+  try {
+    const hdr = { Accept: "application/json" };
+    const tx = $("txin").value.trim();
+    if (mode === "verify") {
+      if (!tx) { $("rst").textContent = "Paste txid"; $("rst").className = "tag tr fm"; return; }
+      hdr["X-Payment-TxId"] = tx;
+    }
+    const r = await fetch(EP, { headers: hdr, cache: "no-store" });
+    $("rlat").textContent = (performance.now() - t0).toFixed(0) + " ms";
+    const json = await r.json().catch(function() { return { error: "non_json" }; });
+    $("rst").textContent = "HTTP " + r.status + " " + (r.status === 402 ? "Payment Required" : r.status === 200 ? "OK" : r.statusText);
+    $("rst").className = "tag fm " + (r.status === 200 ? "te" : r.status === 402 ? "tg" : "tr");
+    const keys = ["x-payment-protocol", "x-payment-chain", "x-payment-recipient", "x-payment-amount-nexa", "x-payment-amount-usd", "x-payment-pricing-mode", "x-payment-verified", "x-payment-confirmations"];
+    const hl = keys.map(function(k) { const v = r.headers.get(k); return v ? '<div><span style="color:#34d399">' + k + ':</span> <span style="color:#fde68a">' + esc(v) + '</span></div>' : ""; }).join("");
+    $("rhdr").style.display = hl ? "block" : "none";
+    $("rhdr").innerHTML = hl;
+    $("rbody").innerHTML = highlightJson(json);
+    if (r.status === 200) {
+      setStep(3);
+      const sr = await fetch("/api/public/stats", { cache: "no-store" });
+      if (sr.ok) { ST = await sr.json(); render(); }
+    } else if (r.status === 402) {
+      setStep(1);
+    }
+  } finally { b402.disabled = false; bv.disabled = false; }
+}
+$("b402").onclick = function() { runPay("challenge"); };
+$("bver").onclick = function() { runPay("verify"); };
+
+$("wh-btn").onclick = async function() {
+  const btn = $("wh-btn"), msg = $("wh-msg");
+  btn.disabled = true; btn.textContent = "Activating...";
+  msg.style.display = "none";
+  try {
+    const hdr = { "Content-Type": "application/json" };
+    const tx = $("wh-tx").value.trim();
+    if (tx) hdr["X-Payment-TxId"] = tx;
+    const r = await fetch("/api/v1/webhooks", {
+      method: "POST",
+      headers: hdr,
+      body: JSON.stringify({
+        url: $("wh-url").value.trim(),
+        label: "Dashboard Alert Hook",
+        min_amount_nexa: Number($("wh-min").value) || 1000000,
+        event_type: $("wh-ev").value
+      })
+    });
+    const j = await r.json().catch(function() { return {}; });
+    msg.style.display = "block";
+    if (r.status === 201 && j.subscription) {
+      msg.className = "whmsg te";
+      msg.textContent = "Subscribed (" + j.subscription.id + "). Alerts will POST automatically.";
+      const sr = await fetch("/api/public/stats", { cache: "no-store" });
+      if (sr.ok) { ST = await sr.json(); render(); }
+    } else if (r.status === 402) {
+      msg.className = "whmsg tg";
+      msg.textContent = j.message || "Payment required to subscribe.";
+    } else {
+      msg.className = "whmsg tr";
+      msg.textContent = j.message || ("Error HTTP " + r.status);
+    }
+  } catch (err) {
+    msg.style.display = "block";
+    msg.className = "whmsg tr";
+    msg.textContent = err.message || "Network error";
+  } finally {
+    btn.disabled = false; btn.textContent = "Subscribe";
+  }
+};
+
+let CUR_CODE = "lib";
+function showCode(k) {
+  CUR_CODE = k;
+  $("scode").textContent = CODE[k];
+  document.querySelectorAll("[data-tab]").forEach(function(b) {
+    b.className = b.getAttribute("data-tab") === k ? "active" : "";
+  });
+}
+document.querySelectorAll("[data-tab]").forEach(function(b) {
+  b.onclick = function() { showCode(b.getAttribute("data-tab")); };
+});
+$("cpcode").onclick = function() { copyText(CODE[CUR_CODE], $("cpcode"), "Copy Code"); };
+
+render();
+showCode("lib");
+`;
+
+const HTML_TEMPLATE = `<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="${FAVICON_URI}" />
+<title>NexaPulse — Global Nexa Intelligence &amp; HTTP 402 AI Micropayment Gateway</title>
+<meta name="description" content="Real-time Nexa Layer-1 market telemetry, whale alerts, block throughput, mempool sniper feeds, native token scanning, and HTTP 402 0-conf AI Agent micropayments." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#06090d;--sf:#0c1118;--sf2:#080c12;--bd:rgba(255,255,255,.075);--bd2:rgba(255,255,255,.14);--tx1:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;--em:#10b981;--gold:#f59e0b;--sky:#38bdf8}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:radial-gradient(ellipse 85% 45% at 50% -12%,rgba(16,185,129,.11),transparent 60%),var(--bg);color:var(--tx1);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.fd{font-family:"Space Grotesk",Inter,sans-serif}
+.fm{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:0 1.25rem}
+.ticker{background:#040608;border-bottom:1px solid rgba(255,255,255,.06);font-size:11px;color:var(--tx2)}
+.tkin{display:flex;align-items:center;gap:1.1rem;padding:.5rem 1.25rem;overflow-x:auto;white-space:nowrap}
+.dot{width:6px;height:6px;border-radius:999px;background:#34d399;display:inline-block}
+header{position:sticky;top:0;z-index:30;background:rgba(6,9,13,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--bd)}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.25rem}
+.logo{width:34px;height:34px;border-radius:9px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);display:grid;place-items:center;color:#6ee7b7;font-weight:700;font-size:13px}
+.nav{display:none;gap:1.25rem;font-size:12.5px;color:var(--tx2)}
+.nav a:hover{color:var(--tx1)}
+@media(min-width:980px){.nav{display:flex}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border:1px solid var(--bd2);background:rgba(255,255,255,.04);color:var(--tx1);border-radius:9px;padding:.55rem .9rem;font-size:12.5px;font-weight:500;cursor:pointer;transition:background .15s}
+.btn:hover{background:rgba(255,255,255,.09)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btnp{background:var(--em);border-color:var(--em);color:#04120c;font-weight:600}
+.btnp:hover{background:#34d399}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--bd);background:#070b10;border-radius:8px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--tx2);font-size:11.5px;padding:.32rem .6rem;border-radius:6px;cursor:pointer}
+.seg button.active{background:rgba(255,255,255,.12);color:var(--tx1)}
+.tag{display:inline-flex;align-items:center;gap:.25rem;border-radius:5px;padding:.18rem .46rem;font-size:10.5px;font-weight:500}
+.te{background:rgba(16,185,129,.13);color:#6ee7b7}
+.tr{background:rgba(244,63,94,.13);color:#fda4af}
+.tg{background:rgba(245,158,11,.14);color:#fcd34d}
+.ts{background:rgba(56,189,248,.13);color:#7dd3fc}
+.tm{background:rgba(148,163,184,.12);color:#cbd5e1}
+main{padding:1.6rem 0 2.5rem;display:flex;flex-direction:column;gap:1.25rem}
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.022),transparent 42%),var(--sf);border:1px solid var(--bd);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.03) inset}
+.pad{padding:1.35rem}
+.inset{background:var(--sf2);border:1px solid rgba(255,255,255,.06);border-radius:10px}
+.hero{display:grid;gap:1.25rem;padding-bottom:1.4rem;border-bottom:1px solid var(--bd)}
+@media(min-width:980px){.hero{grid-template-columns:1.35fr 1fr;align-items:center}}
+.step-card{padding:1.15rem;display:flex;flex-direction:column;gap:.8rem}
+.steps-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem}
+.step-pill{border:1px solid var(--bd);background:rgba(0,0,0,.25);border-radius:9px;padding:.6rem .65rem;transition:border-color .2s,background .2s}
+.step-pill.active{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.08)}
+.step-pill.done{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.08)}
+.kpis{display:grid;grid-template-columns:repeat(1,1fr);gap:.95rem}
+@media(min-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1100px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kh{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--tx2)}
+.kv{margin-top:.7rem;font-size:21px;font-weight:600;letter-spacing:-.02em}
+.ks{margin-top:.22rem;font-size:12px;color:var(--tx2)}
+.kf{margin-top:.95rem;padding-top:.72rem;border-top:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;gap:.4rem;font-size:11px;color:var(--tx3)}
+.g12{display:grid;grid-template-columns:1fr;gap:1.15rem}
+@media(min-width:1024px){.g12{grid-template-columns:repeat(12,1fr)}.c7{grid-column:span 7}.c6{grid-column:span 6}.c5{grid-column:span 5}}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;padding-bottom:.9rem;border-bottom:1px solid var(--bd)}
+.pt{margin:0;font-size:15.5px;font-weight:600;letter-spacing:-.01em}
+.pd{margin:.2rem 0 0;font-size:12px;color:var(--tx2)}
+.tw{overflow-x:auto;margin-top:.75rem}
+table{width:100%;min-width:520px;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;padding:.5rem .5rem .6rem 0;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);border-bottom:1px solid rgba(255,255,255,.06)}
+td{padding:.75rem .5rem .75rem 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}
+.vbar{width:88px;height:5px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:5px}
+.vbar>span{display:block;height:100%;background:rgba(52,211,153,.8);border-radius:999px}
+.bbar{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+.bbar>span{display:block;height:100%;background:rgba(245,158,11,.78);border-radius:999px}
+.brow{display:flex;align-items:center;gap:.65rem;padding:.48rem .7rem;border:1px solid rgba(255,255,255,.05);background:rgba(0,0,0,.25);border-radius:8px;font-size:11px}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem .8rem;border:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.25);border-radius:9px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-top:.9rem}
+.inp{width:100%;border:1px solid var(--bd2);background:#05080c;color:var(--tx1);border-radius:8px;padding:.58rem .75rem;font-size:12.5px}
+.inp:focus{outline:none;border-color:rgba(16,185,129,.65)}
+.ab{margin-top:.4rem;padding:.55rem .7rem;background:rgba(0,0,0,.45);border-radius:7px;font-size:11.5px;word-break:break-all;user-select:all;color:#cbd5e1}
+.cb{padding:.95rem;overflow:auto;max-height:430px}
+pre{margin:0;font-size:12px;line-height:1.62;overflow-x:auto;color:#e2e8f0}
+#rbody{white-space:pre-wrap;word-break:break-word}
+.jk{color:#6ee7b7}.js{color:#fde68a}.jn{color:#7dd3fc}.jb{color:#34d399}.jz{color:#94a3b8}
+.whmsg{margin:0;padding:.45rem .65rem;border-radius:6px;font-size:11px;font-family:"JetBrains Mono",monospace}
+footer{border-top:1px solid var(--bd);padding:1.35rem 0;font-size:12px;color:var(--tx3)}
+</style>
+</head>
+<body>
+<div class="ticker"><div class="wrap tkin fm">
+  <span style="display:inline-flex;align-items:center;gap:.4rem;color:var(--tx1)"><span class="dot"></span>NEXA/USD <strong id="tk-usd">$0</strong> <span id="tk-chg">0%</span></span>
+  <span style="opacity:.25">·</span><span>NEXA/BTC <strong id="tk-btc" style="color:#fcd34d">—</strong></span>
+  <span style="opacity:.25">·</span><span>BLOCK <strong id="tk-blk" style="color:var(--tx1)">#0</strong></span>
+  <span style="opacity:.25">·</span><span>MEMPOOL <strong id="tk-mem" style="color:var(--tx1)">0 txs</strong></span>
+  <span style="opacity:.25">·</span><span>AVG BLOCK <strong id="tk-avg" style="color:var(--tx1)">120s</strong></span>
+  <span style="opacity:.25">·</span><span>X402 <strong id="tk-x402" style="color:#6ee7b7">100 NEXA</strong></span>
+  <span style="opacity:.25">·</span><span>GATEWAY <strong id="tk-gw" style="color:var(--tx1)">0 paid</strong></span>
+</div></div>
+<header><div class="wrap hdr">
+  <div style="display:flex;align-items:center;gap:.75rem">
+    <div class="logo fd">NP</div>
+    <div>
+      <div style="display:flex;align-items:center;gap:.5rem"><span class="fd" style="font-size:16px;font-weight:700;letter-spacing:-.02em">NexaPulse</span><span class="tag te fm">x402 LIVE</span></div>
+      <div style="font-size:11px;color:var(--tx2)">Global Nexa Intelligence &amp; AI Micropayment Gateway</div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="#chart">Market</a>
+    <a href="#whales">Whales</a>
+    <a href="#blocks">Blocks &amp; Mempool</a>
+    <a href="#tokens">Tokens &amp; Webhooks</a>
+    <a href="#play">402 Playground</a>
+    <a href="#sdk">Agent &amp; MCP</a>
+  </nav>
+  <div style="display:flex;align-items:center;gap:.5rem">
+    <a class="btn fm" href="/llms.txt" target="_blank" style="padding:.42rem .7rem">llms.txt</a>
+    <button id="sync" class="btn" type="button" style="padding:.42rem .75rem">Sync</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <div style="display:flex;flex-direction:column;gap:.9rem">
+      <h1 class="fd" style="margin:0;font-size:clamp(25px,3.2vw,34px);line-height:1.14;letter-spacing:-.025em">Global Nexa On-Chain Intelligence &amp; 0-Conf AI Micropayment Gateway</h1>
+      <p style="margin:0;font-size:14px;line-height:1.62;color:var(--tx2);max-width:660px">Real-time Nexa Layer-1 market feeds, whale flows, block throughput, mempool sniper telemetry, native token scanning, and HTTPS webhook alerts — free dashboard for humans, pay-per-call via HTTP 402 (0-conf Rostrum) for autonomous AI Agents worldwide.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center">
+        <a href="#play" class="btn btnp">Test 402 Gateway</a>
+        <button id="hero-copy" type="button" class="btn">Copy Merchant CashAddr</button>
+        <a href="https://github.com/kanohost/nexapulse" target="_blank" rel="noreferrer" class="btn" style="background:transparent">GitHub ↗</a>
+      </div>
+      <div class="fm" style="display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;font-size:11px;color:var(--tx2)">
+        <span style="display:inline-flex;align-items:center;gap:.35rem;color:var(--tx1)"><span id="feed-dot" class="dot"></span><span id="feed-mode">LIVE</span></span>
+        <span>·</span><span>5m Edge SWR Cache</span><span>·</span><span id="feed-age">Age 0s</span>
+      </div>
+    </div>
+    <div class="panel step-card">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><span class="fd" style="font-size:14px;font-weight:600">x402 Settlement Flow</span><span class="tag tg fm">x402-nexa-0conf</span></div>
+        <p style="margin:.3rem 0 0;font-size:12px;color:var(--tx2)">Autonomous machine-to-machine settlement in under 1 second via Nexa Rostrum. No API keys, no cards, no KYC.</p>
+      </div>
+      <div class="steps-row">
+        <div id="step-1" class="step-pill active"><div class="fm" style="font-size:10px;color:#fcd34d">STEP 01</div><div style="margin-top:4px;font-size:12px;font-weight:600">402 Invoice</div><div style="margin-top:2px;font-size:10.5px;color:var(--tx3)">GET /api/v1/*</div></div>
+        <div id="step-2" class="step-pill"><div class="fm" style="font-size:10px;color:#7dd3fc">STEP 02</div><div id="step2-title" style="margin-top:4px;font-size:12px;font-weight:600">100 NEXA</div><div style="margin-top:2px;font-size:10.5px;color:var(--tx3)">0-conf broadcast</div></div>
+        <div id="step-3" class="step-pill"><div class="fm" style="font-size:10px;color:#6ee7b7">STEP 03</div><div style="margin-top:4px;font-size:12px;font-weight:600">200 OK JSON</div><div style="margin-top:2px;font-size:10.5px;color:var(--tx3)">D1 replay guard</div></div>
+      </div>
+      <div class="inset fm" style="padding:.6rem .8rem;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span style="color:var(--tx3)">DISCOVERY</span><span style="color:#cbd5e1">/llms.txt · /openapi.json · MCP</span></div>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <article class="panel pad">
+      <div class="kh"><span>NEXA / USD Spot</span><span id="kchg" class="tag te fm">0.00%</span></div>
+      <div id="kp" class="kv fm">$0.000000000</div>
+      <div id="kbtc" class="ks fm">0 BTC</div>
+      <div class="kf fm"><span id="kvol">24h Vol: $0</span><span id="kmcap">MCap: $0</span></div>
+    </article>
+    <article class="panel pad">
+      <div class="kh"><span>Chain Throughput &amp; PoW</span><span style="color:#34d399;font-size:11px" class="fm">POW</span></div>
+      <div id="khgt" class="kv fm">#0</div>
+      <div id="khash" class="ks fm">0 TH/s</div>
+      <div class="kf fm"><span id="kavg">Avg 120s / blk</span><span id="ktxb">0 txs / blk</span></div>
+    </article>
+    <article class="panel pad">
+      <div class="kh"><span>Mempool Sniper Desk</span><span style="color:#fcd34d;font-size:11px" class="fm">LIVE</span></div>
+      <div id="kmem" class="kv fm">0 pending</div>
+      <div id="kvel" class="ks fm">0 txs/min</div>
+      <div class="kf fm"><span id="kconf">Est. confirm: 1 blk</span><span id="klat">cached</span></div>
+    </article>
+    <article class="panel pad">
+      <div class="kh"><span>HTTP 402 Gateway</span><span id="kgw-badge" class="tag te fm">0-CONF</span></div>
+      <div id="kgw-amt" class="kv fm">100 NEXA</div>
+      <div id="kgw-usd" class="ks fm">≈ $0.000031 USD / call</div>
+      <div class="kf fm"><span id="kset">Settled: 0</span><span id="khooks">Hooks: 0</span><span id="kearn">0 NEXA</span></div>
+    </article>
+  </section>
+
+  <section id="chart" class="panel pad">
+    <div class="ph">
+      <div><h2 class="pt fd">NEXA / USD 24h Price Action</h2><p class="pd">Global spot curve derived from live USD/BTC market telemetry &amp; 24h delta</p></div>
+      <span id="chart-readout" class="tag te fm">Spot</span>
+    </div>
+    <div style="margin-top:.85rem">
+      <svg id="chart-svg" viewBox="0 0 900 180" style="width:100%;height:185px;display:block;cursor:crosshair"></svg>
+      <div class="fm" style="display:flex;justify-content:space-between;font-size:10px;color:var(--tx3);margin-top:.2rem"><span>-24h</span><span>-18h</span><span>-12h</span><span>-6h</span><span id="chart-live-lbl" style="color:#34d399">Live Spot</span></div>
+    </div>
+  </section>
+
+  <section id="blocks" class="g12">
+    <div id="whales" class="panel pad c7">
+      <div class="ph">
+        <div><h2 class="pt fd">Live On-Chain Whale Alerts</h2><p class="pd">Top Nexa mainnet UTXO transfers &amp; coinbase payouts scanned from Rostrum</p></div>
+        <span id="wbadge" class="tag te fm">LIVE</span>
+      </div>
+      <div class="tw"><table><thead><tr><th>Flow / Route</th><th>Volume</th><th>Value (USD)</th><th style="text-align:right">Status</th></tr></thead><tbody id="wtb"></tbody></table></div>
+    </div>
+    <div class="panel pad c5" style="display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <div class="ph">
+          <div><h2 class="pt fd">Recent Blocks &amp; Mempool Tape</h2><p class="pd">Live block intervals, tx density &amp; byte footprint</p></div>
+          <span id="bt-badge" class="tag tg fm">0 TXS</span>
+        </div>
+        <div class="g3">
+          <div class="inset" style="padding:.7rem"><div style="font-size:10.5px;color:var(--tx3)">Avg Interval</div><div id="bt-int" class="fm" style="margin-top:4px;font-size:14px;font-weight:600;color:#6ee7b7">120s</div></div>
+          <div class="inset" style="padding:.7rem"><div style="font-size:10.5px;color:var(--tx3)">Avg Block</div><div id="bt-sz" class="fm" style="margin-top:4px;font-size:14px;font-weight:600">0 KB</div></div>
+          <div class="inset" style="padding:.7rem"><div style="font-size:10.5px;color:var(--tx3)">Relay Fee</div><div id="bt-fee" class="fm" style="margin-top:4px;font-size:14px;font-weight:600;color:#fcd34d">0</div></div>
+        </div>
+        <div id="blk-list" style="margin-top:.9rem;display:flex;flex-direction:column;gap:.42rem"></div>
+      </div>
+      <div class="kf fm"><span id="bt-cw">Chainwork: —</span><span id="bt-node">rostrum</span></div>
+    </div>
+  </section>
+
+  <section id="tokens" class="g12">
+    <div class="panel pad c6" style="display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <div class="ph">
+          <div><h2 class="pt fd">Nexa Native Token &amp; Group Scanner</h2><p class="pd">Live OP_GROUP &amp; NFT transfers enriched via Rostrum <code class="fm">token.genesis.info</code></p></div>
+          <span id="tok-badge" class="tag ts fm">0 ACTIVE</span>
+        </div>
+        <div id="tok-body" style="margin-top:.9rem;display:flex;flex-direction:column;gap:.55rem"></div>
+      </div>
+      <div class="kf fm"><span>Live token genesis metadata lookup</span><span id="tok-src">rostrum-live-groups</span></div>
+    </div>
+
+    <div class="panel pad c6" style="display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <div class="ph">
+          <div><h2 class="pt fd">Dynamic USD Pricing &amp; Whale Webhooks</h2><p class="pd">USD-pegged x402 quote previews &amp; HTTPS alert subscriptions</p></div>
+          <span id="wh-badge" class="tag te fm">0 ACTIVE HOOKS</span>
+        </div>
+        <div class="g3 fm">
+          <div class="inset" style="padding:.7rem"><div style="font-size:10px;color:var(--tx3)">/pulse · $0.001</div><div id="tier-001" style="margin-top:4px;font-size:12.5px;font-weight:600">—</div></div>
+          <div class="inset" style="padding:.7rem"><div style="font-size:10px;color:var(--tx3)">/data · $0.005</div><div id="tier-005" style="margin-top:4px;font-size:12.5px;font-weight:600;color:#6ee7b7">—</div></div>
+          <div class="inset" style="padding:.7rem"><div style="font-size:10px;color:var(--tx3)">/webhooks · $0.025</div><div id="tier-025" style="margin-top:4px;font-size:12.5px;font-weight:600;color:#fcd34d">—</div></div>
+        </div>
+        <div class="inset" style="margin-top:.9rem;padding:.95rem;display:flex;flex-direction:column;gap:.55rem">
+          <div style="display:flex;justify-content:space-between;font-size:12px"><strong>Register Whale Alert Webhook</strong><span class="fm" style="font-size:10.5px;color:#fcd34d">POST /api/v1/webhooks</span></div>
+          <input id="wh-url" class="inp fm" type="url" value="https://your-bot.example/nexa-alerts" placeholder="https://your-server.example/webhook" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem">
+            <input id="wh-min" class="inp fm" type="number" min="100" value="5000000" placeholder="Min NEXA" />
+            <select id="wh-ev" class="inp fm"><option value="all">Whales + Tokens</option><option value="whale_alert">Whales Only</option><option value="token_activity">Tokens Only</option></select>
+          </div>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+            <input id="wh-tx" class="inp fm" type="text" style="flex:1;min-width:170px" placeholder="X-Payment-TxId (64-char hex)" />
+            <button id="wh-btn" class="btn btnp" type="button">Subscribe</button>
+          </div>
+          <p id="wh-msg" class="whmsg" style="display:none"></p>
+        </div>
+      </div>
+      <div class="kf fm"><span>SSRF-safe HTTPS delivery · txid dedup</span><span>NEXA_PRICE_USD ready</span></div>
+    </div>
+  </section>
+
+  <section id="play" class="panel pad">
+    <div class="ph">
+      <div><h2 class="pt fd">Interactive HTTP 402 Micropayment Playground</h2><p class="pd">Probe any paid feed or verify a Nexa txid/txidem in under 1 second.</p></div>
+      <div class="seg fm">
+        <button data-ep="/api/v1/data" class="active" type="button">/data</button>
+        <button data-ep="/api/v1/pulse" type="button">/pulse</button>
+        <button data-ep="/api/v1/mempool" type="button">/mempool</button>
+        <button data-ep="/api/v1/tokens" type="button">/tokens</button>
+      </div>
+    </div>
+    <div class="g12" style="margin-top:1.15rem">
+      <div class="c5" style="display:flex;flex-direction:column;gap:.9rem">
+        <div class="inset" style="padding:1rem">
+          <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx2)">Active Invoice</span><span class="tag tg fm">x402-nexa-0conf</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.8rem;font-size:12px">
+            <div><div style="color:var(--tx3)">Required Amount</div><div id="inv-amt" class="fm" style="margin-top:3px;font-size:13.5px;font-weight:600">100 NEXA</div><div id="inv-usd" class="fm" style="font-size:10.5px;color:var(--tx2)"></div></div>
+            <div><div style="color:var(--tx3)">Verification</div><div class="fm" style="margin-top:3px;font-size:13.5px;font-weight:600;color:#34d399">0-conf (&lt;1s)</div><div id="inv-sats" class="fm" style="font-size:10.5px;color:var(--tx2)">10,000 sats</div></div>
+          </div>
+          <div style="margin-top:.8rem;padding-top:.75rem;border-top:1px solid rgba(255,255,255,.06)">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--tx3)"><span>Merchant CashAddr (mainnet)</span><button id="cpaddr" type="button" style="background:none;border:0;color:#6ee7b7;cursor:pointer;font-size:11px;font-weight:500">Copy</button></div>
+            <div id="maddr" class="ab fm"></div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:.65rem">
+          <label for="txin" style="font-size:12px;font-weight:500;color:#cbd5e1">Nexa Transaction ID (<code class="fm">X-Payment-TxId</code>)</label>
+          <input id="txin" class="inp fm" type="text" placeholder="Paste 64-char hex txid or txidem..." autocomplete="off" spellcheck="false" />
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+            <button id="b402" class="btn" style="flex:1" type="button">1. Request 402 Invoice</button>
+            <button id="bver" class="btn btnp" style="flex:1" type="button">2. Verify &amp; Unlock Data</button>
+          </div>
+        </div>
+      </div>
+      <div class="inset c7" style="display:flex;flex-direction:column;min-height:330px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem 1rem;border-bottom:1px solid rgba(255,255,255,.07);font-size:12px">
+          <div class="fm"><span style="color:#34d399">GET</span> <span id="rep">/api/v1/data</span></div>
+          <div style="display:flex;align-items:center;gap:.55rem"><span id="rlat" class="fm" style="font-size:11px;color:var(--tx2)"></span><span id="rst" class="tag tm fm">Ready</span></div>
+        </div>
+        <div id="rhdr" class="fm" style="display:none;padding:.7rem 1rem;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.35);font-size:11px;line-height:1.6;word-break:break-all"></div>
+        <div class="cb" style="flex:1"><pre id="rbody" class="fm"><span style="color:var(--tx2)">Click "1. Request 402 Invoice" to inspect the live HTTP 402 challenge across /data, /pulse, /mempool, or /tokens.</span></pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sdk" class="panel pad">
+    <div class="ph">
+      <div><h2 class="pt fd">Autonomous AI Agent &amp; MCP Integration</h2><p class="pd">Production libnexa-ts auto-payer, cURL flow, webhook subscription API, and Claude/Cursor MCP config.</p></div>
+      <div style="display:flex;gap:.55rem;flex-wrap:wrap">
+        <div class="seg">
+          <button data-tab="lib" class="active" type="button">libnexa-ts Agent</button>
+          <button data-tab="curl" type="button">cURL 402</button>
+          <button data-tab="webhook" type="button">Webhook POST</button>
+          <button data-tab="mcp" type="button">MCP Server</button>
+        </div>
+        <button id="cpcode" class="btn" type="button">Copy Code</button>
+      </div>
+    </div>
+    <div class="inset cb" style="margin-top:1rem"><pre id="scode" class="fm"></pre></div>
+  </section>
+</main>
+<footer><div class="wrap" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem">
+  <div><strong style="color:var(--tx1)">NexaPulse</strong> · Global Nexa Layer-1 Intelligence · <span id="fnode">rostrum</span></div>
+  <div class="fm" style="display:flex;flex-wrap:wrap;gap:1rem">
+    <a href="/llms.txt">/llms.txt</a>
+    <a href="/openapi.json">/openapi.json</a>
+    <a href="/.well-known/ai-plugin.json">ai-plugin.json</a>
+    <a href="/api/v1/webhooks">/api/v1/webhooks</a>
+    <a href="/api/health">/api/health</a>
+  </div>
+</div></footer>
+<script>${CLIENT_SCRIPT}</script>
+</body>
+</html>`;
 
 export function renderDashboardHtml(boot: DashboardBootData): string {
   const safeBootJson = JSON.stringify(boot).replace(/</g, "\\u003c");
-  return TEMPLATE_HTML.replace("__BOOT_JSON__", safeBootJson);
+  return HTML_TEMPLATE.replace("__BOOT_JSON__", safeBootJson);
 }

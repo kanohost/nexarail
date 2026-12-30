@@ -12,7 +12,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     getNexaPulseSnapshot({ forceRefresh }),
     getGatewayStats(),
   ]);
-  const config = getNexa402Config();
+  const config = getNexa402Config(snapshot.market.priceUsd);
 
   return NextResponse.json(
     {
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         allowDemoTxid: config.allowDemoTxid,
         settledPayments: gatewayStats.settledPayments,
         totalNexaEarned: gatewayStats.totalNexaEarned,
+        activeWebhooks: gatewayStats.activeWebhooks,
       },
     },
     {

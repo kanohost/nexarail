@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
+import type { WebhookSubscriptionRecord } from "./types";
 
 export interface UsedTxidRecord {
   txid: string;
@@ -86,6 +87,18 @@ async function initializeSchema(client: Client): Promise<void> {
         cached_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL
       )`,
+      `CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id TEXT PRIMARY KEY,
+        url TEXT NOT NULL,
+        label TEXT,
+        min_amount_nexa REAL NOT NULL DEFAULT 1000000,
+        event_type TEXT NOT NULL DEFAULT 'whale_alert',
+        payment_txid TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_triggered_at TEXT,
+        last_triggered_txid TEXT,
+        status TEXT NOT NULL DEFAULT 'active'
+      )`,
     ],
     "write"
   );
@@ -151,19 +164,89 @@ export async function recordUsedTxid(record: UsedTxidRecord): Promise<boolean> {
 export async function getGatewayStats(): Promise<{
   settledPayments: number;
   totalNexaEarned: number;
+  activeWebhooks: number;
 }> {
   try {
     const client = await getClient();
-    const res = await client.execute(
-      `SELECT COUNT(*) AS count, COALESCE(SUM(paid_nexa), 0) AS total_nexa FROM used_txids`
-    );
-    const row = res.rows[0];
+    const [txRes, whRes] = await Promise.all([
+      client.execute(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(paid_nexa), 0) AS total_nexa FROM used_txids`
+      ),
+      client.execute(
+        `SELECT COUNT(*) AS count FROM webhook_subscriptions WHERE status = 'active'`
+      ),
+    ]);
+    const txRow = txRes.rows[0];
+    const whRow = whRes.rows[0];
     return {
-      settledPayments: Number(row?.count ?? 0),
-      totalNexaEarned: Number(row?.total_nexa ?? 0),
+      settledPayments: Number(txRow?.count ?? 0),
+      totalNexaEarned: Number(txRow?.total_nexa ?? 0),
+      activeWebhooks: Number(whRow?.count ?? 0),
     };
   } catch {
-    return { settledPayments: 0, totalNexaEarned: 0 };
+    return { settledPayments: 0, totalNexaEarned: 0, activeWebhooks: 0 };
+  }
+}
+
+export async function createWebhookSubscription(
+  sub: WebhookSubscriptionRecord
+): Promise<void> {
+  const client = await getClient();
+  await client.execute({
+    sql: `INSERT INTO webhook_subscriptions (
+      id, url, label, min_amount_nexa, event_type, payment_txid, created_at, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      sub.id,
+      sub.url,
+      sub.label,
+      sub.minAmountNexa,
+      sub.eventType,
+      sub.paymentTxid,
+      sub.createdAt,
+      sub.status,
+    ],
+  });
+}
+
+export async function listActiveWebhookSubscriptions(): Promise<
+  WebhookSubscriptionRecord[]
+> {
+  try {
+    const client = await getClient();
+    const res = await client.execute(
+      `SELECT id, url, label, min_amount_nexa, event_type, payment_txid, created_at, last_triggered_at, last_triggered_txid, status
+       FROM webhook_subscriptions WHERE status = 'active' LIMIT 50`
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      url: String(r.url),
+      label: String(r.label ?? "Whale Alert"),
+      minAmountNexa: Number(r.min_amount_nexa ?? 1_000_000),
+      eventType:
+        r.event_type === "token_activity" || r.event_type === "all"
+          ? r.event_type
+          : "whale_alert",
+      paymentTxid: String(r.payment_txid),
+      createdAt: String(r.created_at),
+      lastTriggeredAt: r.last_triggered_at ? String(r.last_triggered_at) : null,
+      lastTriggeredTxid: r.last_triggered_txid ? String(r.last_triggered_txid) : null,
+      status: r.status === "paused" ? "paused" : "active",
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function markWebhookTriggered(id: string, txid: string): Promise<void> {
+  try {
+    const client = await getClient();
+    await client.execute({
+      sql: `UPDATE webhook_subscriptions SET last_triggered_at = ?, last_triggered_txid = ? WHERE id = ?`,
+      args: [new Date().toISOString(), txid, id],
+    });
+  } catch {
+    // Non-fatal
   }
 }
 
