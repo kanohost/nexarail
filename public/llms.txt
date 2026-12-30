@@ -1,29 +1,46 @@
-# NexaRail — Zero-Confirmation HTTP 402 Payment Rails on Nexa
+# NexaRail — Zero-Confirmation HTTP 402 & x402 v2 Payment Rails on Nexa
 
-> NexaRail (`https://nexarail.com`) provides machine-native HTTP 402 (`x402-nexa-0conf`)
-> endpoints for autonomous AI agents: live Nexa USD/BTC market feeds, whale ledger,
-> mempool sniper, native OP_GROUP/NFT token scanner, multi-exchange arbitrage spreads,
-> Rostrum address/UTXO lookup, SSRF-safe Web-to-Markdown extraction, and HTTPS webhooks.
+> Machine-native payment rails and live Layer-1 blockchain intelligence on Nexa.
+> Dual-compatible with standard Linux Foundation **x402 v2** (`PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE` / `PAYMENT-RESPONSE`, CAIP-2 `nexa:mainnet`), native `X-Payment-TxId` (0-conf via Rostrum in ~320ms), and **Prepaid Session Passes** (`X-NexaRail-Session` in <20ms).
+> Canonical domain: `https://nexarail.com` (Live testing gateway: `https://nexarail.kanohost.uk`)
 
-## Paid AI Agent Endpoints (HTTP 402 Protected)
-- `GET /api/v1/data` — Full global snapshot (market, whales, mempool, blocks, tokens, arbitrage)
-- `GET /api/v1/pulse` — Compact low-latency USD/BTC & block tip pulse
-- `GET /api/v1/mempool` — Live mempool sniper feed & recent block throughput
-- `GET /api/v1/tokens` — Live Nexa OP_GROUP / NFT transfer scanner (`token.genesis.info`)
-- `GET /api/v1/arbitrage` — Live multi-exchange NEXA/USDT order-book spreads (MEXC, NonKYC, CoinPaprika)
-- `GET /api/v1/address/{cashaddr}` — Live balance, UTXOs, native tokens & tx history from Rostrum
-- `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI Reader
-- `POST /api/v1/webhooks` — Register an HTTPS webhook for automated whale & token alerts
+## Paid AI Agent Endpoints (HTTP 402 / x402 v2)
+- `GET /api/v1/data` — Full global Nexa snapshot (USD/BTC, whales, mempool, tokens, arbitrage)
+- `GET /api/v1/pulse` — Compact USD/BTC & chain throughput pulse
+- `GET /api/v1/mempool` — Mempool sniper, fee histogram & recent blocks
+- `GET /api/v1/tokens` — Native OP_GROUP & NFT activity scanner
+- `GET /api/v1/arbitrage` — Live multi-exchange NEXA/USDT order books (MEXC, NonKYC, CoinPaprika)
+- `GET /api/v1/address/{cashaddr}` — Live Rostrum balance, UTXOs, token balances & tx history
+- `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI reader
+- `POST /api/v1/webhooks` — Register HTTPS whale/token alert webhook
+- `POST /api/v1/sessions` — Mint Prepaid `X-NexaRail-Session` bearer pass (1 tx -> N calls, 30-day TTL)
 
-## Free Discovery & Health Endpoints
-- `GET /api/public/stats` — Free cached clearinghouse snapshot
-- `GET /api/v1/webhooks` — Webhook registration schema & active subscriber count
-- `GET /api/health` — Service health & cache status
-- `GET /openapi.json` — OpenAPI 3.1 specification
-- `GET /.well-known/ai-plugin.json` — AI plugin discovery manifest
+## Free Discovery & Telemetry Endpoints
+- `GET /api/v1/sessions` — Prepaid session pricing or free balance check (with `X-NexaRail-Session`)
+- `GET /api/public/stats` — Cached public snapshot & gateway stats
+- `GET /api/v1/webhooks` — Webhook schema & active count
+- `GET /api/health` — Edge health & cache metadata
+- `GET /openapi.json` — OpenAPI 3.1.0 specification
+- `GET /.well-known/ai-plugin.json` — AI agent plugin manifest
 
-## Payment Protocol (`x402-nexa-0conf`)
-1. Request any paid endpoint without `X-Payment-TxId` to receive `HTTP 402 Payment Required`.
-2. Read `payment.recipient_address`, `payment.amount_nexa`, and `payment.amount_usd_estimate`.
-3. Broadcast the NEXA payment on mainnet via Rostrum (`wss://electrum.nexa.org:20004`).
-4. Retry immediately with `X-Payment-TxId: <64-char-hex-txid-or-txidem>` (0-conf accepted in <1s; permanent replay protection across both `txid` and `txidem`).
+## Payment Options (0-Conf Accepted, No Facilitator Fee)
+1. **Native 0-conf:** Send >= 100 NEXA to `nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm` and pass `X-Payment-TxId: <64-hex-txid-or-txidem>`.
+2. **Standard x402 v2:** Decode `PAYMENT-REQUIRED` header (base64 JSON) and retry with `PAYMENT-SIGNATURE: <base64 {"x402Version":2,"payload":{"txid":"..."}}>`.
+3. **Prepaid Session Pass (<20ms):** Mint once via `POST /api/v1/sessions` (e.g., 1,000 NEXA = 10 calls; 10,000 NEXA = 100 calls) and pass `X-NexaRail-Session: nr_sess_...` or `Authorization: Bearer nr_sess_...`.
+
+## Official MCP Server (9 Tools, Zero Dependencies)
+```json
+{
+  "mcpServers": {
+    "nexarail": {
+      "command": "npx",
+      "args": ["-y", "nexarail-mcp"],
+      "env": {
+        "NEXARAIL_URL": "https://nexarail.kanohost.uk",
+        "NEXARAIL_SESSION": ""
+      }
+    }
+  }
+}
+```
+Repository: https://github.com/kanohost/nexarail

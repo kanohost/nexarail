@@ -185,6 +185,7 @@ export interface NexaPulseSnapshot {
 export interface PaymentInvoice {
   chain: "nexa";
   network: "mainnet" | "testnet";
+  caip2_network?: string;
   recipient_address: string;
   amount_nexa: string;
   amount_satoshis: number;
@@ -197,12 +198,16 @@ export interface PaymentInvoice {
     tier_webhook_025: number;
   };
   payment_protocol: "x402-nexa-0conf";
+  x402_version?: 2;
   confirmations_required: 0;
   header_name: "X-Payment-TxId";
+  accepted_headers?: string[];
+  session_endpoint?: string;
   discovery_url: string;
 }
 
 export interface PaymentVerificationReceipt {
+  mode?: "onchain_0conf" | "prepaid_session";
   txid: string;
   txidem?: string;
   paid_nexa: number;
@@ -214,6 +219,25 @@ export interface PaymentVerificationReceipt {
   verification_ms: number;
   verified_at: string;
   demo_mode?: boolean;
+  session_prefix?: string;
+  credits_remaining?: number;
+  credits_total?: number;
+  session_expires_at?: string;
+}
+
+export interface SessionPassRecord {
+  tokenHash: string;
+  tokenPrefix: string;
+  txid: string;
+  txidem?: string | null;
+  paidSatoshis: number;
+  paidNexa: number;
+  unitPriceNexa: number;
+  creditsTotal: number;
+  creditsRemaining: number;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt?: string | null;
 }
 
 export interface WebhookSubscriptionRecord {

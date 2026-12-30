@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kanohost/nexarail-mcp",
+  "title": "NexaRail x402 v2 Gateway",
+  "description": "Zero-confirmation HTTP 402 & x402 v2 payment rails on Nexa L1: live market pulse, whale ledger, mempool sniper, native OP_GROUP tokens, multi-exchange arbitrage, Rostrum address UTXOs, SSRF-safe Web-to-Markdown reader, whale webhooks, and prepaid session passes.",
+  "repository": {
+    "url": "https://github.com/kanohost/nexarail",
+    "source": "github",
+    "subfolder": "packages/nexarail-mcp"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "nexarail-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "NEXARAIL_URL",
+          "description": "NexaRail gateway base URL (defaults to https://nexarail.kanohost.uk)",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "NEXARAIL_SESSION",
+          "description": "Optional prepaid X-NexaRail-Session bearer token (nr_sess_...) for instant multi-call settlement",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

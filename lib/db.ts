@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
-import type { WebhookSubscriptionRecord } from "./types";
+import type { SessionPassRecord, WebhookSubscriptionRecord } from "./types";
 
 export interface UsedTxidRecord {
   txid: string;
@@ -99,6 +99,21 @@ async function initializeSchema(client: Client): Promise<void> {
         last_triggered_txid TEXT,
         status TEXT NOT NULL DEFAULT 'active'
       )`,
+      `CREATE TABLE IF NOT EXISTS session_passes (
+        token_hash TEXT PRIMARY KEY,
+        token_prefix TEXT NOT NULL,
+        txid TEXT NOT NULL UNIQUE,
+        txidem TEXT,
+        paid_satoshis INTEGER NOT NULL,
+        paid_nexa REAL NOT NULL,
+        unit_price_nexa REAL NOT NULL,
+        credits_total INTEGER NOT NULL,
+        credits_remaining INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used_at TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_session_passes_expires ON session_passes (expires_at)`,
     ],
     "write"
   );
@@ -292,3 +307,79 @@ export async function writePersistedCache<T>(
     // Non-fatal: in-memory cache remains authoritative when disk is read-only.
   }
 }
+
+export async function createSessionPass(record: SessionPassRecord): Promise<void> {
+  const client = await getClient();
+  await client.execute({
+    sql: `INSERT INTO session_passes (
+      token_hash, token_prefix, txid, txidem, paid_satoshis, paid_nexa,
+      unit_price_nexa, credits_total, credits_remaining, created_at, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      record.tokenHash,
+      record.tokenPrefix,
+      record.txid.toLowerCase(),
+      record.txidem ? record.txidem.toLowerCase() : null,
+      record.paidSatoshis,
+      record.paidNexa,
+      record.unitPriceNexa,
+      record.creditsTotal,
+      record.creditsRemaining,
+      record.createdAt,
+      record.expiresAt,
+    ],
+  });
+}
+
+export async function getSessionPassByHash(
+  tokenHash: string
+): Promise<SessionPassRecord | null> {
+  const client = await getClient();
+  const res = await client.execute({
+    sql: `SELECT token_hash, token_prefix, txid, txidem, paid_satoshis, paid_nexa,
+                 unit_price_nexa, credits_total, credits_remaining, created_at, expires_at, last_used_at
+          FROM session_passes WHERE token_hash = ? LIMIT 1`,
+    args: [tokenHash],
+  });
+  const r = res.rows[0];
+  if (!r) return null;
+  return {
+    tokenHash: String(r.token_hash),
+    tokenPrefix: String(r.token_prefix),
+    txid: String(r.txid),
+    txidem: r.txidem ? String(r.txidem) : null,
+    paidSatoshis: Number(r.paid_satoshis),
+    paidNexa: Number(r.paid_nexa),
+    unitPriceNexa: Number(r.unit_price_nexa),
+    creditsTotal: Number(r.credits_total),
+    creditsRemaining: Number(r.credits_remaining),
+    createdAt: String(r.created_at),
+    expiresAt: String(r.expires_at),
+    lastUsedAt: r.last_used_at ? String(r.last_used_at) : null,
+  };
+}
+
+export async function consumeSessionCredit(
+  tokenHash: string
+): Promise<
+  | { ok: true; session: SessionPassRecord }
+  | { ok: false; reason: "not_found" | "expired" | "exhausted" }
+> {
+  const client = await getClient();
+  const nowIso = new Date().toISOString();
+  const upd = await client.execute({
+    sql: `UPDATE session_passes
+          SET credits_remaining = credits_remaining - 1, last_used_at = ?
+          WHERE token_hash = ? AND credits_remaining > 0 AND expires_at > ?`,
+    args: [nowIso, tokenHash, nowIso],
+  });
+
+  const session = await getSessionPassByHash(tokenHash);
+  if ((upd.rowsAffected ?? 0) > 0 && session) {
+    return { ok: true, session };
+  }
+  if (!session) return { ok: false, reason: "not_found" };
+  if (session.expiresAt <= nowIso) return { ok: false, reason: "expired" };
+  return { ok: false, reason: "exhausted" };
+}
+

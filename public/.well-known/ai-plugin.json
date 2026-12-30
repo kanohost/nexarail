@@ -2,17 +2,28 @@
   "schema_version": "v1",
   "name_for_human": "NexaRail",
   "name_for_model": "nexarail_x402",
-  "description_for_human": "Zero-confirmation HTTP 402 payment rails & on-chain intelligence on Nexa (USD/BTC, whales, mempool, tokens, arbitrage, address lookup, Web-to-Markdown, webhooks).",
-  "description_for_model": "Query NexaRail (https://nexarail.com) for live Nexa market pricing, whales, mempool sniper, native tokens, multi-exchange arbitrage (/api/v1/arbitrage), Rostrum address UTXOs/balance (/api/v1/address/{cashaddr}), or SSRF-safe Web-to-Markdown extraction (/api/v1/extract?url=...) via HTTP 402 (x402-nexa-0conf).",
-  "auth": { "type": "none" },
-  "api": { "type": "openapi", "url": "https://nexarail.com/openapi.json" },
-  "logo_url": "https://nexarail.com/nexarail-logo.svg",
+  "description_for_human": "Zero-confirmation HTTP 402 & x402 v2 AI-agent gateway on Nexa Layer-1: live market telemetry, whales, arbitrage, Rostrum address UTXOs, Web-to-Markdown, webhooks, and <20ms prepaid session passes.",
+  "description_for_model": "Query live Nexa L1 market data, whales, mempool, OP_GROUP tokens, multi-exchange arbitrage, Rostrum address intelligence, and SSRF-safe Web-to-Markdown via HTTP 402 (x402 v2 PAYMENT-REQUIRED/PAYMENT-SIGNATURE/PAYMENT-RESPONSE + X-Payment-TxId + X-NexaRail-Session prepaid passes).",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "openapi",
+    "url": "https://nexarail.kanohost.uk/openapi.json"
+  },
+  "logo_url": "https://nexarail.com/nexarail-mark.jpg",
+  "contact_email": "hello@nexarail.com",
+  "legal_info_url": "https://github.com/kanohost/nexarail",
   "payment": {
     "protocol": "x402-nexa-0conf",
+    "x402_version": 2,
     "chain": "nexa",
     "network": "mainnet",
-    "header": "X-Payment-TxId",
-    "confirmations_required": 0,
-    "llms_txt": "https://nexarail.com/llms.txt"
+    "caip2_network": "nexa:mainnet",
+    "recipient_address": "nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm",
+    "headers": ["X-Payment-TxId", "PAYMENT-SIGNATURE", "X-NexaRail-Session"],
+    "session_endpoint": "https://nexarail.kanohost.uk/api/v1/sessions",
+    "mcp_package": "nexarail-mcp",
+    "llms_txt": "https://nexarail.kanohost.uk/llms.txt"
   }
 }

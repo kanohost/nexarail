@@ -287,6 +287,16 @@ export function NexaPulseDashboard({
     } catch {}
   };
 
+  const attachPayHeader = (headers: Record<string, string>, cred: string) => {
+    const clean = cred.trim();
+    if (!clean) return;
+    if (clean.startsWith("nr_sess_")) {
+      headers["X-NexaRail-Session"] = clean;
+    } else {
+      headers["X-Payment-TxId"] = clean;
+    }
+  };
+
   const runTerminal = async (mode: "challenge" | "verify") => {
     setTermLoading(true);
     setActiveStep(mode === "verify" ? 2 : 1);
@@ -294,17 +304,18 @@ export function NexaPulseDashboard({
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
       if (mode === "verify" && txid.trim()) {
-        headers["X-Payment-TxId"] = txid.trim();
+        attachPayHeader(headers, txid);
       }
       const res = await fetch(endpoint, { headers, cache: "no-store" });
       const body: unknown = await res.json().catch(() => ({ error: "non_json" }));
       const hdrs: Record<string, string> = {};
       for (const k of [
+        "payment-required",
+        "payment-response",
+        "x-payment-mode",
+        "x-session-credits-remaining",
         "x-payment-protocol",
-        "x-payment-chain",
-        "x-payment-recipient",
         "x-payment-amount-nexa",
-        "x-payment-amount-usd",
         "x-payment-verified",
       ]) {
         const v = res.headers.get(k);
@@ -334,7 +345,7 @@ export function NexaPulseDashboard({
     const t0 = performance.now();
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
-      if (addrTxid.trim()) headers["X-Payment-TxId"] = addrTxid.trim();
+      attachPayHeader(headers, addrTxid);
       const res = await fetch(
         `/api/v1/address/${encodeURIComponent(addrInput.trim())}`,
         { headers, cache: "no-store" }
@@ -351,7 +362,7 @@ export function NexaPulseDashboard({
     const t0 = performance.now();
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
-      if (extractTxid.trim()) headers["X-Payment-TxId"] = extractTxid.trim();
+      attachPayHeader(headers, extractTxid);
       const res = await fetch(
         `/api/v1/extract?url=${encodeURIComponent(extractUrl.trim())}`,
         { headers, cache: "no-store" }
@@ -368,7 +379,7 @@ export function NexaPulseDashboard({
     setHookMsg(null);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (hookTxid.trim()) headers["X-Payment-TxId"] = hookTxid.trim();
+      attachPayHeader(headers, hookTxid);
       const res = await fetch("/api/v1/webhooks", {
         method: "POST",
         headers,
@@ -426,7 +437,7 @@ export function NexaPulseDashboard({
       code: `import { PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";
 import WebSocket from "ws";
 
-const RAIL_URL = "https://nexarail.com/api/v1/arbitrage";
+const RAIL_URL = "https://nexarail.kanohost.uk/api/v1/arbitrage";
 const ROSTRUM_WSS = "wss://electrum.nexa.org:20004";
 
 async function broadcast(rawHex: string): Promise<string> {
@@ -460,28 +471,24 @@ export async function callNexaRail(agentWif: string, utxo: { outpoint: string; s
 }`,
     },
     curl: {
-      label: "cURL 402",
-      code: `# 1. Probe any NexaRail endpoint for the live HTTP 402 invoice
-curl -i https://nexarail.com/api/v1/arbitrage
+      label: "cURL x402 v2",
+      code: `# 1. Probe any NexaRail endpoint for x402 v2 PAYMENT-REQUIRED + WWW-Authenticate
+curl -i https://nexarail.kanohost.uk/api/v1/arbitrage
 
-# Paid endpoints (0-conf accepted, <1s via Rostrum):
-#   GET  /api/v1/data                   Full global market, whale & arbitrage feed
-#   GET  /api/v1/pulse                  Compact low-latency USD/BTC & tip pulse
-#   GET  /api/v1/mempool                Mempool sniper & block throughput feed
-#   GET  /api/v1/tokens                 Native OP_GROUP / NFT token scanner
-#   GET  /api/v1/arbitrage              Multi-exchange MEXC / NonKYC spreads
-#   GET  /api/v1/address/{cashaddr}     Live balance, UTXOs, tokens & history
-#   GET  /api/v1/extract?url=https://…  SSRF-safe Web-to-Markdown AI Reader
-#   POST /api/v1/webhooks               Subscribe HTTPS whale/token alert hook
+# 2. Pay-per-call (${inv.amount_nexa} NEXA to ${inv.recipient_address}) via X-Payment-TxId or x402 v2 PAYMENT-SIGNATURE:
+curl -s "https://nexarail.kanohost.uk/api/v1/extract?url=https://nexa.org" \\
+  -H "X-Payment-TxId: <64_CHAR_TXID_OR_TXIDEM>" | jq .
 
-# 2. Broadcast ${inv.amount_nexa} NEXA (~$${inv.amount_usd_estimate.toFixed(6)} USD) to ${inv.recipient_address}
-# 3. Retry immediately with X-Payment-TxId:
-curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
-  -H "X-Payment-TxId: <64_CHAR_TXID_OR_TXIDEM>" | jq .`,
+# 3. Or mint a Prepaid Session Pass once (e.g. 1,000 NEXA = 10 calls, <20ms each):
+curl -s -X POST https://nexarail.kanohost.uk/api/v1/sessions \\
+  -H "X-Payment-TxId: <64_CHAR_TXID_OR_TXIDEM>" | jq .
+
+curl -s https://nexarail.kanohost.uk/api/v1/pulse \\
+  -H "X-NexaRail-Session: nr_sess_..." | jq .`,
     },
     webhook: {
       label: "Webhook POST",
-      code: `curl -X POST https://nexarail.com/api/v1/webhooks \\
+      code: `curl -X POST https://nexarail.kanohost.uk/api/v1/webhooks \\
   -H "Content-Type: application/json" \\
   -H "X-Payment-TxId: <64_CHAR_TXID_OR_TXIDEM>" \\
   -d '{
@@ -492,15 +499,15 @@ curl -s "https://nexarail.com/api/v1/extract?url=https://nexa.org" \\
   }' | jq .`,
     },
     mcp: {
-      label: "MCP Server (7 Tools)",
+      label: "MCP Server (9 Tools)",
       code: `{
   "mcpServers": {
     "nexarail": {
-      "command": "node",
-      "args": ["/path/to/nexarail/mcp/nexapulse-mcp.mjs"],
+      "command": "npx",
+      "args": ["-y", "nexarail-mcp"],
       "env": {
-        "NEXAPULSE_URL": "https://nexarail.com",
-        "NEXA_AGENT_WIF": ""
+        "NEXARAIL_URL": "https://nexarail.kanohost.uk",
+        "NEXARAIL_SESSION": "nr_sess_optional_prepaid_pass"
       }
     }
   }

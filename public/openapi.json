@@ -1,24 +1,457 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "NexaRail x402 API",
-    "version": "3.0.0",
-    "description": "Zero-confirmation HTTP 402 NEXA payment rails & on-chain intelligence for autonomous AI agents (nexarail.com)."
+    "title": "NexaRail x402 v2 API",
+    "version": "3.1.0"
   },
   "servers": [
-    { "url": "https://nexarail.com", "description": "NexaRail Production" },
-    { "url": "https://nexarail.kanohost.uk", "description": "Preview Alias" }
+    {
+      "url": "https://nexarail.kanohost.uk"
+    }
   ],
   "paths": {
-    "/api/v1/data": { "get": { "summary": "Full global NexaRail intelligence snapshot", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Full JSON snapshot." }, "402": { "description": "Payment Required." }, "409": { "description": "Replay rejected." } } } },
-    "/api/v1/pulse": { "get": { "summary": "Compact low-latency USD/BTC & chain pulse", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Compact pulse JSON." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/mempool": { "get": { "summary": "Live mempool sniper & block throughput feed", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Mempool & blocks JSON." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/tokens": { "get": { "summary": "Live Nexa native OP_GROUP / NFT token scanner", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Token activity JSON." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/arbitrage": { "get": { "summary": "Live multi-exchange NEXA/USDT arbitrage spreads", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Cross-exchange quotes JSON." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/address/{cashaddr}": { "get": { "summary": "Live Rostrum balance, UTXOs, tokens & history", "parameters": [{ "name": "cashaddr", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Address intelligence JSON." }, "400": { "description": "Invalid Nexa address." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/extract": { "get": { "summary": "SSRF-safe Web-to-Markdown AI Reader", "parameters": [{ "name": "url", "in": "query", "required": true, "schema": { "type": "string", "format": "uri" } }, { "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Clean Markdown JSON." }, "400": { "description": "Invalid/blocked URL." }, "402": { "description": "Payment Required." } } } },
-    "/api/v1/webhooks": { "get": { "summary": "Webhook schema & active subscriber count", "responses": { "200": { "description": "Schema JSON." } } }, "post": { "summary": "Register HTTPS whale/token webhook (x402)", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "201": { "description": "Subscribed." }, "402": { "description": "Payment Required." } } } },
-    "/api/public/stats": { "get": { "summary": "Free cached clearinghouse snapshot", "responses": { "200": { "description": "Snapshot JSON." } } } },
-    "/api/health": { "get": { "summary": "Health check", "responses": { "200": { "description": "Healthy." } } } }
+    "/api/v1/data": {
+      "get": {
+        "summary": "Full global snapshot",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/pulse": {
+      "get": {
+        "summary": "Compact USD/BTC & chain pulse",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/mempool": {
+      "get": {
+        "summary": "Mempool sniper & block throughput feed",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "summary": "Native token/group scanner",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/arbitrage": {
+      "get": {
+        "summary": "Multi-exchange NEXA/USDT arbitrage spreads",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/address/{cashaddr}": {
+      "get": {
+        "summary": "Live Rostrum balance, UTXOs, tokens & history",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/extract": {
+      "get": {
+        "summary": "SSRF-safe Web-to-Markdown AI Reader (?url=https://...)",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "summary": "Prepaid session pricing or free balance check",
+        "parameters": [
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Mint prepaid X-NexaRail-Session pass from 1 on-chain 0-conf payment",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Session pass minted"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "summary": "Webhook schema & count",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Register HTTPS webhook",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid JSON response (includes PAYMENT-RESPONSE header)"
+          },
+          "402": {
+            "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)"
+          },
+          "409": {
+            "description": "Replay rejected"
+          }
+        }
+      }
+    },
+    "/api/public/stats": {
+      "get": {
+        "summary": "Free cached snapshot",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Health check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
   }
 }

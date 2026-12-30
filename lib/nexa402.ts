@@ -1,6 +1,7 @@
+import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Address, ScriptFactory, Transaction, UnitUtils } from "libnexa-ts";
-import { isTxidUsed, recordUsedTxid } from "./db";
+import { consumeSessionCredit, isTxidUsed, recordUsedTxid } from "./db";
 import {
   fetchRostrumRawTransaction,
   fetchRostrumTransaction,
@@ -91,6 +92,160 @@ export function getNexa402Config(spotPriceUsd = DEFAULT_SPOT_USD): Nexa402Config
   };
 }
 
+export function encodeX402Header(payload: unknown): string {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+}
+
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token.trim()).digest("hex");
+}
+
+export function generateSessionToken(): string {
+  return `nr_sess_${randomBytes(24).toString("hex")}`;
+}
+
+export function extractSessionToken(req: NextRequest): string | null {
+  const direct = req.headers.get("x-nexarail-session")?.trim();
+  if (direct && direct.startsWith("nr_sess_")) return direct;
+  const auth = req.headers.get("authorization")?.trim();
+  if (auth && /^bearer\s+/i.test(auth)) {
+    const candidate = auth.replace(/^bearer\s+/i, "").trim();
+    if (candidate.startsWith("nr_sess_")) return candidate;
+  }
+  return null;
+}
+
+export function extractPaymentSignature(req: NextRequest): {
+  txid?: string;
+  sessionToken?: string;
+  source?: "x-payment-txid" | "payment-signature" | "x-payment" | "x-nexarail-session";
+} {
+  const sessionToken = extractSessionToken(req);
+  if (sessionToken) {
+    return { sessionToken, source: "x-nexarail-session" };
+  }
+
+  const directTx = req.headers.get("x-payment-txid")?.trim();
+  if (directTx) {
+    return { txid: directTx, source: "x-payment-txid" };
+  }
+
+  const sigHeader =
+    req.headers.get("payment-signature")?.trim() ||
+    req.headers.get("x-payment")?.trim();
+  const source = req.headers.get("payment-signature")
+    ? "payment-signature"
+    : "x-payment";
+
+  if (!sigHeader) return {};
+
+  // Accept raw 64-hex txid/txidem or nr_sess_ token directly
+  if (sigHeader.startsWith("nr_sess_")) {
+    return { sessionToken: sigHeader, source };
+  }
+  if (HEX_64_REGEX.test(sigHeader) || DEMO_TXID_REGEX.test(sigHeader)) {
+    return { txid: sigHeader, source };
+  }
+
+  // Decode standard x402 v2 base64 JSON (or raw JSON)
+  const parseObj = (raw: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  let obj = parseObj(sigHeader);
+  if (!obj) {
+    try {
+      const decoded = Buffer.from(sigHeader, "base64").toString("utf8");
+      obj = parseObj(decoded);
+    } catch {
+      obj = null;
+    }
+  }
+
+  if (obj) {
+    const inner =
+      obj.payload && typeof obj.payload === "object"
+        ? (obj.payload as Record<string, unknown>)
+        : obj;
+    const maybeSess =
+      inner.sessionToken ?? inner.session_token ?? obj.sessionToken ?? obj.session_token;
+    if (typeof maybeSess === "string" && maybeSess.trim().startsWith("nr_sess_")) {
+      return { sessionToken: maybeSess.trim(), source };
+    }
+    const maybeTx =
+      inner.txid ??
+      inner.txidem ??
+      inner.transaction ??
+      inner.signature ??
+      obj.txid ??
+      obj.txidem ??
+      obj.transaction;
+    if (typeof maybeTx === "string" && maybeTx.trim().length > 0) {
+      return { txid: maybeTx.trim(), source };
+    }
+  }
+
+  return { txid: sigHeader, source };
+}
+
+export function buildX402V2PaymentRequired(
+  invoice: PaymentInvoice,
+  endpointPath = "/api/v1/data"
+) {
+  const baseUrl =
+    process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") ||
+    "https://nexarail.kanohost.uk";
+  const caip2 = `nexa:${invoice.network}`;
+  return {
+    x402Version: 2 as const,
+    resource: {
+      url: `${baseUrl}${endpointPath}`,
+      description: "NexaRail zero-confirmation Nexa Layer-1 AI agent API",
+      mimeType: "application/json",
+    },
+    accepts: [
+      {
+        scheme: "exact",
+        network: caip2,
+        asset: "NEXA",
+        amount: String(invoice.amount_satoshis),
+        payTo: invoice.recipient_address,
+        maxTimeoutSeconds: 300,
+        extra: {
+          decimals: 2,
+          amountNexa: invoice.amount_nexa,
+          amountUsdEstimate: invoice.amount_usd_estimate,
+          confirmationsRequired: 0,
+          acceptedHeaders: ["X-Payment-TxId", "PAYMENT-SIGNATURE", "X-NexaRail-Session"],
+          sessionEndpoint: `${baseUrl}/api/v1/sessions`,
+        },
+      },
+    ],
+  };
+}
+
+export function buildX402V2PaymentResponse(
+  receipt: PaymentVerificationReceipt,
+  network: "mainnet" | "testnet" = "mainnet"
+) {
+  return {
+    success: true,
+    x402Version: 2,
+    network: `nexa:${network}`,
+    transaction: receipt.txid,
+    payer: receipt.mode === "prepaid_session" ? "prepaid-session" : "0conf-rostrum",
+    mode: receipt.mode ?? "onchain_0conf",
+    ...(receipt.credits_remaining !== undefined
+      ? { creditsRemaining: receipt.credits_remaining }
+      : {}),
+  };
+}
+
 export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice {
   const baseUrl =
     process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") || "";
@@ -100,6 +255,7 @@ export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice
   return {
     chain: config.chain,
     network: config.network,
+    caip2_network: `nexa:${config.network}`,
     recipient_address: config.recipientAddress,
     amount_nexa: config.amountNexa,
     amount_satoshis: Number(config.amountSatoshis),
@@ -112,8 +268,11 @@ export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice
       tier_webhook_025: Math.max(100, Math.ceil(0.025 / safeSpot)),
     },
     payment_protocol: config.protocol,
+    x402_version: 2,
     confirmations_required: 0,
     header_name: "X-Payment-TxId",
+    accepted_headers: ["X-Payment-TxId", "PAYMENT-SIGNATURE", "X-NexaRail-Session"],
+    session_endpoint: `${baseUrl}/api/v1/sessions`,
     discovery_url: `${baseUrl}/llms.txt`,
   };
 }
@@ -123,15 +282,18 @@ export function createPaymentRequiredResponse(options?: {
   message?: string;
   diagnostic?: Record<string, unknown>;
   config?: Nexa402Config;
+  endpointPath?: string;
 }): NextResponse {
   const config = options?.config ?? getNexa402Config();
   const invoice = buildPaymentInvoice(config);
+  const x402V2 = buildX402V2PaymentRequired(invoice, options?.endpointPath);
 
   const body = {
+    x402Version: 2,
     error: options?.error ?? "payment_required",
     message:
       options?.message ??
-      `Send at least ${invoice.amount_nexa} NEXA (~$${invoice.amount_usd_estimate.toFixed(6)} USD) to ${invoice.recipient_address} and retry with the X-Payment-TxId header (0-conf accepted).`,
+      `Send at least ${invoice.amount_nexa} NEXA (~$${invoice.amount_usd_estimate.toFixed(6)} USD) to ${invoice.recipient_address} and retry with X-Payment-TxId, PAYMENT-SIGNATURE (x402 v2), or X-NexaRail-Session (0-conf accepted).`,
     chain: invoice.chain,
     network: invoice.network,
     recipient_address: invoice.recipient_address,
@@ -139,6 +301,8 @@ export function createPaymentRequiredResponse(options?: {
     amount_usd_estimate: invoice.amount_usd_estimate,
     pricing_mode: invoice.pricing_mode,
     payment_protocol: invoice.payment_protocol,
+    accepts: x402V2.accepts,
+    resource: x402V2.resource,
     payment: invoice,
     ...(options?.diagnostic ? { diagnostic: options.diagnostic } : {}),
   };
@@ -147,6 +311,7 @@ export function createPaymentRequiredResponse(options?: {
     status: 402,
     headers: {
       "Cache-Control": "no-store",
+      "PAYMENT-REQUIRED": encodeX402Header(x402V2),
       "X-Payment-Protocol": invoice.payment_protocol,
       "X-Payment-Chain": invoice.chain,
       "X-Payment-Network": invoice.network,
@@ -155,7 +320,7 @@ export function createPaymentRequiredResponse(options?: {
       "X-Payment-Amount-Satoshis": String(invoice.amount_satoshis),
       "X-Payment-Amount-Usd": String(invoice.amount_usd_estimate),
       "X-Payment-Pricing-Mode": invoice.pricing_mode,
-      "WWW-Authenticate": `Nexa402 realm="NexaRail", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
+      "WWW-Authenticate": `Nexa402 realm="NexaRail", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}", x402Version="2"`,
     },
   });
 }
@@ -295,16 +460,71 @@ export type Nexa402VerificationResult =
  */
 export async function verifyNexa402Payment(
   req: NextRequest,
-  endpointPath: string
+  endpointPath: string,
+  options?: { requireOnChain?: boolean; spotPriceUsd?: number }
 ): Promise<Nexa402VerificationResult> {
   const startMs = performance.now();
-  const config = getNexa402Config();
-  const rawHeader = req.headers.get("x-payment-txid")?.trim();
+  const config = getNexa402Config(options?.spotPriceUsd);
+  const credential = extractPaymentSignature(req);
+
+  // 1. Prepaid Session Pass fast-path (<20ms, zero Rostrum round-trip)
+  if (credential.sessionToken && !options?.requireOnChain) {
+    const tokenHash = hashSessionToken(credential.sessionToken);
+    const consumed = await consumeSessionCredit(tokenHash);
+    if (consumed.ok) {
+      return {
+        ok: true,
+        receipt: {
+          mode: "prepaid_session",
+          txid: consumed.session.txid,
+          txidem: consumed.session.txidem ?? undefined,
+          paid_nexa: consumed.session.unitPriceNexa,
+          paid_satoshis: Math.round(consumed.session.unitPriceNexa * 100),
+          recipient_address: config.recipientAddress,
+          confirmations: 0,
+          mempool_0conf: true,
+          verified_via: "prepaid-session-pass",
+          verification_ms: Number((performance.now() - startMs).toFixed(2)),
+          verified_at: new Date().toISOString(),
+          session_prefix: consumed.session.tokenPrefix,
+          credits_remaining: consumed.session.creditsRemaining,
+          credits_total: consumed.session.creditsTotal,
+          session_expires_at: consumed.session.expiresAt,
+        },
+      };
+    }
+
+    const errMap = {
+      not_found: {
+        error: "invalid_session_token",
+        message: "Unknown X-NexaRail-Session token. Mint a prepaid pass via POST /api/v1/sessions.",
+      },
+      expired: {
+        error: "session_expired",
+        message: "Prepaid session pass has expired. Mint a new pass via POST /api/v1/sessions.",
+      },
+      exhausted: {
+        error: "session_credits_exhausted",
+        message: "Prepaid session pass has 0 credits remaining. Mint a new pass via POST /api/v1/sessions.",
+      },
+    } as const;
+
+    return {
+      ok: false,
+      response: createPaymentRequiredResponse({
+        ...errMap[consumed.reason],
+        config,
+        endpointPath,
+      }),
+    };
+  }
+
+  const rawHeader = credential.txid?.trim();
 
   if (!rawHeader) {
     return {
       ok: false,
-      response: createPaymentRequiredResponse({ config }),
+      response: createPaymentRequiredResponse({ config, endpointPath }),
     };
   }
 
@@ -562,6 +782,7 @@ export async function verifyNexa402Payment(
   return {
     ok: true,
     receipt: {
+      mode: "onchain_0conf",
       txid: canonicalTxid,
       txidem: canonicalTxidem,
       paid_nexa: paidNexa,
@@ -578,7 +799,8 @@ export async function verifyNexa402Payment(
 
 /**
  * Higher-order middleware wrapper that protects any Next.js App Router handler
- * with HTTP 402 Nexa 0-conf micropayment verification.
+ * with HTTP 402 Nexa 0-conf micropayment verification, x402 v2 dual headers,
+ * and Prepaid Session Pass support.
  */
 export function withNexa402(
   endpointPath: string,
@@ -594,6 +816,25 @@ export function withNexa402(
     if (!verification.ok) {
       return verification.response;
     }
-    return handler(req, verification.receipt);
+    const response = await handler(req, verification.receipt);
+    const config = getNexa402Config();
+    response.headers.set(
+      "PAYMENT-RESPONSE",
+      encodeX402Header(buildX402V2PaymentResponse(verification.receipt, config.network))
+    );
+    response.headers.set("X-Payment-Mode", verification.receipt.mode ?? "onchain_0conf");
+    if (verification.receipt.credits_remaining !== undefined) {
+      response.headers.set(
+        "X-Session-Credits-Remaining",
+        String(verification.receipt.credits_remaining)
+      );
+    }
+    if (verification.receipt.session_expires_at) {
+      response.headers.set(
+        "X-Session-Expires-At",
+        verification.receipt.session_expires_at
+      );
+    }
+    return response;
   };
 }

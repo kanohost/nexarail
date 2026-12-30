@@ -1,0 +1,43 @@
+{
+  "name": "nexarail-mcp",
+  "version": "1.0.0",
+  "description": "Official NexaRail MCP server — zero-confirmation HTTP 402 & x402 v2 AI-agent tools on Nexa Layer-1 (market telemetry, whales, mempool, tokens, multi-exchange arbitrage, Rostrum address UTXOs, SSRF-safe Web-to-Markdown, whale webhooks, and prepaid session passes).",
+  "type": "module",
+  "main": "./bin/nexarail-mcp.mjs",
+  "bin": {
+    "nexarail-mcp": "./bin/nexarail-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "server.json"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "x402",
+    "http-402",
+    "nexa",
+    "nexarail",
+    "ai-agent",
+    "micropayments",
+    "0-conf",
+    "rostrum",
+    "arbitrage",
+    "web-to-markdown"
+  ],
+  "author": "NexaRail <hello@nexarail.com>",
+  "license": "MIT",
+  "homepage": "https://nexarail.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kanohost/nexarail.git",
+    "directory": "packages/nexarail-mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/kanohost/nexarail/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
