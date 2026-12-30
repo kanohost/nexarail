@@ -213,6 +213,7 @@ export function NexaPulseDashboard({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("whales");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [showQr, setShowQr] = useState(false);
 
   // Above-the-fold 402 Clearing Terminal state
   const [endpoint, setEndpoint] = useState<PaidEndpoint>("/api/v1/data");
@@ -996,39 +997,92 @@ curl -s https://nexarail.kanohost.uk/api/v1/pulse \\
                   ))}
                 </div>
 
-                {/* Invoice Terms + TxId Input */}
+                {/* Invoice Terms + Wally QR + TxId Input */}
                 <div
                   className="space-y-3 border-b p-4"
                   style={{ borderColor: "var(--nr-term-rule)" }}
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="text-[#98958D]">
-                      PAY{" "}
-                      <strong className="text-[#EDEAE2]">
-                        {Number(inv.amount_nexa).toLocaleString()} NEXA
-                      </strong>{" "}
-                      (~${inv.amount_usd_estimate.toFixed(6)})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={copyMerchantAddr}
-                      className="text-[#FF785A] hover:underline"
-                    >
-                      {copiedAddr ? "COPIED" : "COPY ADDR"}
-                    </button>
-                  </div>
-                  <div
-                    className="select-all break-all px-2.5 py-2 font-mono text-[11px] text-[#D4D1C8]"
-                    style={{ background: "#0B0B0D", border: "1px solid var(--nr-term-rule)" }}
-                  >
-                    {inv.recipient_address}
-                  </div>
+                  {(() => {
+                    const isProEp = endpoint === "/api/v1/data" || endpoint === "/api/v1/arbitrage";
+                    const epAmt =
+                      inv.pricing_mode === "dynamic_usd"
+                        ? isProEp
+                          ? (inv.dynamic_usd_preview_nexa.tier_pro_0015 ?? inv.dynamic_usd_preview_nexa.tier_data_005)
+                          : (inv.dynamic_usd_preview_nexa.tier_light_0005 ?? inv.dynamic_usd_preview_nexa.tier_pulse_001)
+                        : Number(inv.amount_nexa);
+                    const epUsd = inv.pricing_mode === "dynamic_usd" ? (isProEp ? 0.0015 : 0.0005) : inv.amount_usd_estimate;
+                    const wallyUri = `${inv.recipient_address}?amount=${epAmt}&label=NexaRail`;
+                    return (
+                      <>
+                        <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                          <span className="text-[#98958D]">
+                            PAY{" "}
+                            <strong className="text-[#EDEAE2]">
+                              {Number(epAmt).toLocaleString()} NEXA
+                            </strong>{" "}
+                            (~${epUsd.toFixed(4)})
+                          </span>
+                          <span className="inline-flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowQr((v) => !v)}
+                              className="font-semibold text-[#30D598] hover:underline"
+                            >
+                              {showQr ? "HIDE QR" : "WALLY QR"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={copyMerchantAddr}
+                              className="text-[#FF785A] hover:underline"
+                            >
+                              {copiedAddr ? "COPIED" : "COPY ADDR"}
+                            </button>
+                          </span>
+                        </div>
+                        <div
+                          className="select-all break-all px-2.5 py-2 font-mono text-[11px] text-[#D4D1C8]"
+                          style={{ background: "#0B0B0D", border: "1px solid var(--nr-term-rule)" }}
+                        >
+                          {inv.recipient_address}
+                        </div>
+                        {showQr && (
+                          <div
+                            className="flex flex-wrap items-center gap-3 p-3"
+                            style={{ background: "#0F0F12", border: "1px solid var(--nr-term-rule)" }}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/qr?uri=${encodeURIComponent(wallyUri)}`}
+                              alt="Wally Wallet Nexa Payment QR"
+                              width={124}
+                              height={124}
+                              className="h-[124px] w-[124px] shrink-0 rounded-[2px] bg-[#FAF9F5] p-1"
+                            />
+                            <div className="min-w-[150px] flex-1">
+                              <div className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[#30D598]">
+                                WALLY / OTOPLO 0-CONF
+                              </div>
+                              <div className="mt-1 break-all font-mono text-[10px] leading-snug text-[#98958D]">
+                                {wallyUri}
+                              </div>
+                              <a
+                                href={wallyUri}
+                                className="nr-term-btn-primary mt-2 inline-flex px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
+                              >
+                                OPEN IN WALLY ↗
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                   <input
                     id="nexa-txid-input"
                     type="text"
                     value={txid}
                     onChange={(e) => setTxid(e.target.value)}
-                    placeholder="Paste 64-char Nexa txid or txidem..."
+                    placeholder="Paste 64-char Nexa txid or nr_sess_... session pass"
                     spellCheck={false}
                     autoComplete="off"
                     className="w-full px-3 py-2 font-mono text-xs text-[#EDEAE2] placeholder:text-[#6E6B64] focus:outline-none"
