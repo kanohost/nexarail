@@ -28,10 +28,15 @@
 - `GET /openapi.json` — OpenAPI 3.1.0 specification
 - `GET /.well-known/ai-plugin.json` — AI agent plugin manifest
 
-## Payment Options (0-Conf Accepted, No Facilitator Fee)
-1. **Native 0-conf:** Send >= 100 NEXA to `nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm` and pass `X-Payment-TxId: <64-hex-txid-or-txidem>`.
+## Payment Options (Dynamic USD Growth Pricing · 0% Facilitator Fee)
+- **Light (`$0.0005`, 1 credit):** `/api/v1/pulse`, `/api/v1/mempool`, `/api/v1/tokens`
+- **Pro (`$0.0015`, 3 credits):** `/api/v1/data`, `/api/v1/arbitrage`, `/api/v1/address/{cashaddr}`, `/api/v1/extract`
+- **Listing / Webhook (`$0.01`, 20 credits):** `POST /api/v1/webhooks`, `POST /api/v1/bazaar`
+- **Facilitator (`$0` FREE):** `/api/v1/facilitator/supported`, `/verify`, `/settle`
+
+1. **Native 0-conf:** Pay the live NEXA amount quoted in `HTTP 402` to `nexa:nqtsq5g5dcezhp8xr23zphr9vqjklfpnzwzcfpe5mdkl43rm` and pass `X-Payment-TxId: <64-hex-txid-or-txidem>`.
 2. **Standard x402 v2:** Decode `PAYMENT-REQUIRED` header (base64 JSON) and retry with `PAYMENT-SIGNATURE: <base64 {"x402Version":2,"payload":{"txid":"..."}}>`.
-3. **Prepaid Session Pass (<20ms):** Mint once via `POST /api/v1/sessions` (e.g., 1,000 NEXA = 10 calls; 10,000 NEXA = 100 calls) and pass `X-NexaRail-Session: nr_sess_...` or `Authorization: Bearer nr_sess_...`.
+3. **Prepaid Session Pass (<20ms):** Mint once via `POST /api/v1/sessions` (1 credit = `$0.0005`; light=1, pro=3, listing=20) and pass `X-NexaRail-Session: nr_sess_...` or `Authorization: Bearer nr_sess_...`.
 
 ## Official MCP Server (9 Tools, Zero Dependencies)
 ```json

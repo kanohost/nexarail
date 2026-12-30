@@ -18,6 +18,8 @@ const DEFAULT_EXAMPLE_MERCHANT =
 const HEX_64_REGEX = /^[0-9a-f]{64}$/i;
 const DEMO_TXID_REGEX = /^demo_[0-9a-f]{59}$/i;
 
+export type PricingTier = "light" | "pro" | "listing";
+
 export interface Nexa402Config {
   chain: "nexa";
   network: "mainnet" | "testnet";
@@ -26,6 +28,8 @@ export interface Nexa402Config {
   amountNexa: string;
   amountSatoshis: bigint;
   pricingMode: "fixed_nexa" | "dynamic_usd";
+  pricingTier: PricingTier;
+  creditCost: number;
   targetUsd?: number;
   spotPriceUsd: number;
   protocol: "x402-nexa-0conf";
@@ -34,7 +38,30 @@ export interface Nexa402Config {
 
 const DEFAULT_SPOT_USD = 0.000000314;
 
-export function getNexa402Config(spotPriceUsd = DEFAULT_SPOT_USD): Nexa402Config {
+export function getEndpointPricingTier(endpointPath = "/api/v1/pulse"): {
+  tier: PricingTier;
+  targetUsd: number;
+  creditCost: number;
+} {
+  const ep = endpointPath.toLowerCase();
+  if (ep.startsWith("/api/v1/webhooks") || ep.startsWith("/api/v1/bazaar")) {
+    return { tier: "listing", targetUsd: 0.01, creditCost: 20 };
+  }
+  if (
+    ep.startsWith("/api/v1/data") ||
+    ep.startsWith("/api/v1/arbitrage") ||
+    ep.startsWith("/api/v1/address") ||
+    ep.startsWith("/api/v1/extract")
+  ) {
+    return { tier: "pro", targetUsd: 0.0015, creditCost: 3 };
+  }
+  return { tier: "light", targetUsd: 0.0005, creditCost: 1 };
+}
+
+export function getNexa402Config(
+  spotPriceUsd = DEFAULT_SPOT_USD,
+  endpointPath = "/api/v1/pulse"
+): Nexa402Config {
   const networkEnv = process.env.NEXA_NETWORK?.trim().toLowerCase();
   const network: "mainnet" | "testnet" =
     networkEnv === "testnet" ? "testnet" : "mainnet";
@@ -47,21 +74,28 @@ export function getNexa402Config(spotPriceUsd = DEFAULT_SPOT_USD): Nexa402Config
   const safeSpot =
     Number.isFinite(spotPriceUsd) && spotPriceUsd > 0 ? spotPriceUsd : DEFAULT_SPOT_USD;
 
-  const rawUsdTarget = Number(process.env.NEXA_PRICE_USD?.trim());
-  const useDynamicUsd = Number.isFinite(rawUsdTarget) && rawUsdTarget > 0;
+  const tierInfo = getEndpointPricingTier(endpointPath);
+  const modeEnv = process.env.NEXA_PRICING_MODE?.trim().toLowerCase();
+  const rawUsdOverride = Number(process.env.NEXA_PRICE_USD?.trim());
+  const forceFixed = modeEnv === "fixed_nexa";
 
   let amountSatoshis: bigint;
   let normalizedAmountNexa: string;
-  let pricingMode: "fixed_nexa" | "dynamic_usd" = "fixed_nexa";
+  let pricingMode: "fixed_nexa" | "dynamic_usd" = "dynamic_usd";
   let targetUsd: number | undefined;
 
-  if (useDynamicUsd) {
+  if (!forceFixed) {
     pricingMode = "dynamic_usd";
-    targetUsd = rawUsdTarget;
-    const computedNexa = Math.max(100, Math.ceil(rawUsdTarget / safeSpot));
+    targetUsd =
+      Number.isFinite(rawUsdOverride) && rawUsdOverride > 0
+        ? rawUsdOverride
+        : tierInfo.targetUsd;
+    const minFloor = tierInfo.creditCost * 100;
+    const computedNexa = Math.max(minFloor, Math.ceil(targetUsd / safeSpot));
     normalizedAmountNexa = String(computedNexa);
     amountSatoshis = BigInt(computedNexa) * 100n;
   } else {
+    pricingMode = "fixed_nexa";
     const rawAmount = process.env.NEXA_PAYMENT_AMOUNT?.trim() || "100";
     try {
       amountSatoshis = UnitUtils.parseNEXA(rawAmount);
@@ -85,6 +119,8 @@ export function getNexa402Config(spotPriceUsd = DEFAULT_SPOT_USD): Nexa402Config
     amountNexa: normalizedAmountNexa,
     amountSatoshis,
     pricingMode,
+    pricingTier: tierInfo.tier,
+    creditCost: forceFixed ? 1 : tierInfo.creditCost,
     targetUsd,
     spotPriceUsd: safeSpot,
     protocol: "x402-nexa-0conf",
@@ -251,6 +287,9 @@ export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice
     process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") || "";
   const amountNum = Number(config.amountNexa);
   const safeSpot = config.spotPriceUsd > 0 ? config.spotPriceUsd : DEFAULT_SPOT_USD;
+  const lightNexa = Math.max(100, Math.ceil(0.0005 / safeSpot));
+  const proNexa = Math.max(300, Math.ceil(0.0015 / safeSpot));
+  const listingNexa = Math.max(2000, Math.ceil(0.01 / safeSpot));
 
   return {
     chain: config.chain,
@@ -261,11 +300,16 @@ export function buildPaymentInvoice(config = getNexa402Config()): PaymentInvoice
     amount_satoshis: Number(config.amountSatoshis),
     amount_usd_estimate: Number((amountNum * safeSpot).toFixed(6)),
     pricing_mode: config.pricingMode,
+    pricing_tier: config.pricingTier,
+    credit_cost: config.creditCost,
     ...(config.targetUsd !== undefined ? { target_usd: config.targetUsd } : {}),
     dynamic_usd_preview_nexa: {
-      tier_pulse_001: Math.max(100, Math.ceil(0.001 / safeSpot)),
-      tier_data_005: Math.max(100, Math.ceil(0.005 / safeSpot)),
-      tier_webhook_025: Math.max(100, Math.ceil(0.025 / safeSpot)),
+      tier_pulse_001: lightNexa,
+      tier_data_005: proNexa,
+      tier_webhook_025: listingNexa,
+      tier_light_0005: lightNexa,
+      tier_pro_0015: proNexa,
+      tier_listing_01: listingNexa,
     },
     payment_protocol: config.protocol,
     x402_version: 2,
@@ -464,22 +508,23 @@ export async function verifyNexa402Payment(
   options?: { requireOnChain?: boolean; spotPriceUsd?: number }
 ): Promise<Nexa402VerificationResult> {
   const startMs = performance.now();
-  const config = getNexa402Config(options?.spotPriceUsd);
+  const config = getNexa402Config(options?.spotPriceUsd, endpointPath);
   const credential = extractPaymentSignature(req);
 
   // 1. Prepaid Session Pass fast-path (<20ms, zero Rostrum round-trip)
   if (credential.sessionToken && !options?.requireOnChain) {
     const tokenHash = hashSessionToken(credential.sessionToken);
-    const consumed = await consumeSessionCredit(tokenHash);
+    const consumed = await consumeSessionCredit(tokenHash, config.creditCost);
     if (consumed.ok) {
+      const chargedNexa = Number((consumed.session.unitPriceNexa * config.creditCost).toFixed(2));
       return {
         ok: true,
         receipt: {
           mode: "prepaid_session",
           txid: consumed.session.txid,
           txidem: consumed.session.txidem ?? undefined,
-          paid_nexa: consumed.session.unitPriceNexa,
-          paid_satoshis: Math.round(consumed.session.unitPriceNexa * 100),
+          paid_nexa: chargedNexa,
+          paid_satoshis: Math.round(chargedNexa * 100),
           recipient_address: config.recipientAddress,
           confirmations: 0,
           mempool_0conf: true,

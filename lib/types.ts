@@ -191,11 +191,16 @@ export interface PaymentInvoice {
   amount_satoshis: number;
   amount_usd_estimate: number;
   pricing_mode: "fixed_nexa" | "dynamic_usd";
+  pricing_tier?: "light" | "pro" | "listing";
+  credit_cost?: number;
   target_usd?: number;
   dynamic_usd_preview_nexa: {
     tier_pulse_001: number;
     tier_data_005: number;
     tier_webhook_025: number;
+    tier_light_0005?: number;
+    tier_pro_0015?: number;
+    tier_listing_01?: number;
   };
   payment_protocol: "x402-nexa-0conf";
   x402_version?: 2;

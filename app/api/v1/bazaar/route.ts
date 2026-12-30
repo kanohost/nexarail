@@ -32,8 +32,12 @@ export async function GET() {
     getNexaPulseSnapshot(),
     listBazaarRoutes(50),
   ]);
-  const config = getNexa402Config(snapshot.market.priceUsd);
-  const inv = buildPaymentInvoice(config);
+  const lightInv = buildPaymentInvoice(getNexa402Config(snapshot.market.priceUsd, "/api/v1/pulse"));
+  const proInv = buildPaymentInvoice(getNexa402Config(snapshot.market.priceUsd, "/api/v1/data"));
+  const listInv = buildPaymentInvoice(getNexa402Config(snapshot.market.priceUsd, "/api/v1/bazaar"));
+  const lightN = Number(lightInv.amount_nexa);
+  const proN = Number(proInv.amount_nexa);
+  const listN = Number(listInv.amount_nexa);
   const base =
     process.env.NEXT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") ||
     "https://nexarail.kanohost.uk";
@@ -44,18 +48,20 @@ export async function GET() {
       x402Version: 2,
       description:
         "Permissionless AI-agent API & paywall directory on Nexa Layer-1. Sellers receive 100% of on-chain NEXA directly to their own CashAddr (0% custody, 0% facilitator fee).",
-      listing_fee_nexa: Number(inv.amount_nexa),
+      pricing_tiers_usd: { light: 0.0005, pro: 0.0015, listing: 0.01 },
+      listing_fee_nexa: listN,
+      listing_fee_usd: listInv.amount_usd_estimate,
       listing_endpoint: "POST /api/v1/bazaar",
       built_in_endpoints: [
-        { path: "/api/v1/data", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Full global Nexa snapshot" },
-        { path: "/api/v1/pulse", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Compact USD/BTC & chain pulse" },
-        { path: "/api/v1/mempool", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Mempool sniper & block throughput" },
-        { path: "/api/v1/tokens", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Native OP_GROUP & NFT scanner" },
-        { path: "/api/v1/arbitrage", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Multi-exchange NEXA/USDT arbitrage spreads" },
-        { path: "/api/v1/address/{cashaddr}", method: "GET", price_nexa: Number(inv.amount_nexa), description: "Live Rostrum balance, UTXOs & history" },
-        { path: "/api/v1/extract?url=https://...", method: "GET", price_nexa: Number(inv.amount_nexa), description: "SSRF-safe Web-to-Markdown AI reader" },
-        { path: "/api/v1/webhooks", method: "POST", price_nexa: Number(inv.amount_nexa), description: "HTTPS whale/token alert webhook" },
-        { path: "/api/v1/sessions", method: "POST", price_nexa: Number(inv.amount_nexa), description: "Prepaid X-NexaRail-Session bearer pass" },
+        { path: "/api/v1/pulse", method: "GET", tier: "light", price_usd: 0.0005, price_nexa: lightN, description: "Compact USD/BTC & chain pulse" },
+        { path: "/api/v1/mempool", method: "GET", tier: "light", price_usd: 0.0005, price_nexa: lightN, description: "Mempool sniper & block throughput" },
+        { path: "/api/v1/tokens", method: "GET", tier: "light", price_usd: 0.0005, price_nexa: lightN, description: "Native OP_GROUP & NFT scanner" },
+        { path: "/api/v1/data", method: "GET", tier: "pro", price_usd: 0.0015, price_nexa: proN, description: "Full global Nexa snapshot" },
+        { path: "/api/v1/arbitrage", method: "GET", tier: "pro", price_usd: 0.0015, price_nexa: proN, description: "Multi-exchange NEXA/USDT arbitrage spreads" },
+        { path: "/api/v1/address/{cashaddr}", method: "GET", tier: "pro", price_usd: 0.0015, price_nexa: proN, description: "Live Rostrum balance, UTXOs & history" },
+        { path: "/api/v1/extract?url=https://...", method: "GET", tier: "pro", price_usd: 0.0015, price_nexa: proN, description: "SSRF-safe Web-to-Markdown AI reader" },
+        { path: "/api/v1/webhooks", method: "POST", tier: "listing", price_usd: 0.01, price_nexa: listN, description: "HTTPS whale/token alert webhook" },
+        { path: "/api/v1/sessions", method: "POST", tier: "light", price_usd: 0.0005, price_nexa: lightN, description: "Prepaid X-NexaRail-Session pass (1 credit = $0.0005)" },
       ],
       community_routes_count: routes.length,
       community_routes: routes.map((r) => ({

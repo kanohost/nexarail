@@ -1607,19 +1607,19 @@ curl -s https://nexarail.kanohost.uk/api/v1/pulse \\
                     style={{ borderColor: "var(--nr-rule)", background: "var(--nr-canvas)" }}
                   >
                     <div className="flex items-center justify-between border-b p-2.5 sm:block sm:border-b-0 sm:border-r" style={{ borderColor: "var(--nr-rule)" }}>
-                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/pulse · $0.001</div>
+                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>Light · $0.0005</div>
                       <div className="font-semibold sm:mt-1">
                         {inv.dynamic_usd_preview_nexa.tier_pulse_001.toLocaleString()} NEXA
                       </div>
                     </div>
                     <div className="flex items-center justify-between border-b p-2.5 sm:block sm:border-b-0 sm:border-r" style={{ borderColor: "var(--nr-rule)" }}>
-                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/data · $0.005</div>
+                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>Pro · $0.0015</div>
                       <div className="font-semibold sm:mt-1" style={{ color: "var(--nr-pine)" }}>
                         {inv.dynamic_usd_preview_nexa.tier_data_005.toLocaleString()} NEXA
                       </div>
                     </div>
                     <div className="flex items-center justify-between p-2.5 sm:block">
-                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>/hook · $0.025</div>
+                      <div className="text-[10px]" style={{ color: "var(--nr-ink-3)" }}>List/Hook · $0.01</div>
                       <div className="font-semibold sm:mt-1" style={{ color: "var(--nr-signal)" }}>
                         {inv.dynamic_usd_preview_nexa.tier_webhook_025.toLocaleString()} NEXA
                       </div>

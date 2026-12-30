@@ -393,18 +393,20 @@ export async function getSessionPassByHash(
 }
 
 export async function consumeSessionCredit(
-  tokenHash: string
+  tokenHash: string,
+  creditCost = 1
 ): Promise<
   | { ok: true; session: SessionPassRecord }
   | { ok: false; reason: "not_found" | "expired" | "exhausted" }
 > {
   const client = await getClient();
+  const cost = Math.max(1, Math.round(creditCost));
   const nowIso = new Date().toISOString();
   const upd = await client.execute({
     sql: `UPDATE session_passes
-          SET credits_remaining = credits_remaining - 1, last_used_at = ?
-          WHERE token_hash = ? AND credits_remaining > 0 AND expires_at > ?`,
-    args: [nowIso, tokenHash, nowIso],
+          SET credits_remaining = credits_remaining - ?, last_used_at = ?
+          WHERE token_hash = ? AND credits_remaining >= ? AND expires_at > ?`,
+    args: [cost, nowIso, tokenHash, cost, nowIso],
   });
 
   const session = await getSessionPassByHash(tokenHash);
