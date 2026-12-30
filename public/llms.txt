@@ -1,14 +1,18 @@
-# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Micropayment Gateway
+# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Agent Power-Tools
 
-> Real-time Nexa Layer-1 market telemetry (USD/BTC), on-chain whale alerts, block throughput,
-> mempool sniper feeds, native OP_GROUP/NFT token scanning, and custom HTTPS whale webhooks.
+> Real-time Nexa Layer-1 telemetry (USD/BTC), live on-chain whale alerts, block throughput,
+> mempool sniper feeds, native OP_GROUP/NFT token scanning, multi-exchange arbitrage spreads,
+> Rostrum address/UTXO lookup, SSRF-safe Web-to-Markdown extraction, and HTTPS whale webhooks.
 > Pay-per-call via HTTP 402 (`x402-nexa-0conf`) with instant 0-conf Rostrum verification.
 
 ## Paid AI Agent Endpoints (HTTP 402 Protected)
-- `GET /api/v1/data` — Full global snapshot (USD/BTC market, PoW, block throughput, mempool, native tokens, whale alerts)
+- `GET /api/v1/data` — Full global snapshot (USD/BTC market, PoW, block throughput, mempool, native tokens, whales, multi-exchange arbitrage)
 - `GET /api/v1/pulse` — Compact low-latency USD/BTC + block tip + mempool pulse
 - `GET /api/v1/mempool` — Live mempool sniper feed (fee histogram, txids, block intervals, top flows)
 - `GET /api/v1/tokens` — Live Nexa OP_GROUP / NFT token transfer scanner (enriched via `token.genesis.info`)
+- `GET /api/v1/arbitrage` — Live multi-exchange NEXA/USDT order-book bid/ask quotes (MEXC, NonKYC, Biconomy) and cross-exchange arbitrage spreads
+- `GET /api/v1/address/{cashaddr}` — Live Nexa mainnet address balance, UTXOs, native token balances, and transaction history directly from Rostrum
+- `GET /api/v1/extract?url=https://...` — SSRF-safe Web-to-Markdown AI Reader returning clean LLM-ready Markdown, page title, description, word count, and links
 - `POST /api/v1/webhooks` — Register a custom HTTPS webhook for automated whale & token alerts
 
 ## Free Discovery & Health Endpoints

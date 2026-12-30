@@ -24,6 +24,7 @@ import {
 import type { NexaPulseSnapshot, PaymentInvoice, WhaleAlert } from "@/lib/types";
 import { AgentCodeSnippets } from "./AgentCodeSnippets";
 import { MicropaymentPlayground } from "./MicropaymentPlayground";
+import { PowerToolsSection } from "./PowerToolsSection";
 
 export interface GatewaySummary {
   invoice: PaymentInvoice;
@@ -401,6 +402,9 @@ export function NexaPulseDashboard({
             </a>
             <a href="#tokens-webhooks" className="transition-colors hover:text-slate-100">
               Tokens &amp; Webhooks
+            </a>
+            <a href="#arbitrage-tools" className="transition-colors hover:text-slate-100">
+              Arbitrage &amp; Tools
             </a>
             <a
               href="#micropayment-playground"
@@ -1289,6 +1293,12 @@ export function NexaPulseDashboard({
             </div>
           </div>
         </section>
+
+        {/* Multi-Exchange Arbitrage Desk + AI Agent Power-Tools (/address & /extract) */}
+        <PowerToolsSection
+          arbitrage={snapshot.arbitrage}
+          invoice={gateway.invoice}
+        />
 
         {/* Interactive HTTP 402 Playground */}
         <MicropaymentPlayground

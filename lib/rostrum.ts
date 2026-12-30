@@ -619,4 +619,67 @@ export async function fetchRostrumOnChainWhales(
   return intel.whales;
 }
 
+export interface RawAddressIntel {
+  balance: { confirmed: number; unconfirmed: number };
+  utxos: Array<{
+    tx_hash: string;
+    tx_pos: number;
+    outpoint_hash: string;
+    height: number;
+    value: number;
+    has_token?: boolean;
+  }>;
+  history: Array<{ tx_hash: string; height: number }>;
+  tokenBalances: {
+    confirmed: Record<string, number | string>;
+    unconfirmed: Record<string, number | string>;
+  };
+  server: string;
+  latencyMs: number;
+}
+
+export async function fetchRostrumAddressIntel(
+  address: string,
+  timeoutMs = 7000
+): Promise<RawAddressIntel> {
+  const res = await callWithFailover<unknown>(
+    [
+      { method: "blockchain.address.get_balance", params: [address] },
+      { method: "blockchain.address.listunspent", params: [address] },
+      { method: "blockchain.address.get_history", params: [address] },
+      { method: "token.address.get_balance", params: [address] },
+    ],
+    timeoutMs
+  );
+
+  const rawBal = (res.data[0] as { confirmed?: number; unconfirmed?: number } | null) ?? {};
+  const rawUtxos = Array.isArray(res.data[1])
+    ? (res.data[1] as RawAddressIntel["utxos"])
+    : [];
+  const rawHist = Array.isArray(res.data[2])
+    ? (res.data[2] as Array<{ tx_hash: string; height: number }>)
+    : [];
+  const rawTok =
+    (res.data[3] as {
+      confirmed?: Record<string, number | string>;
+      unconfirmed?: Record<string, number | string>;
+    } | null) ?? {};
+
+  return {
+    balance: {
+      confirmed: Number(rawBal.confirmed ?? 0),
+      unconfirmed: Number(rawBal.unconfirmed ?? 0),
+    },
+    utxos: rawUtxos,
+    history: rawHist,
+    tokenBalances: {
+      confirmed: rawTok.confirmed ?? {},
+      unconfirmed: rawTok.unconfirmed ?? {},
+    },
+    server: res.server,
+    latencyMs: res.latencyMs,
+  };
+}
+
+
 

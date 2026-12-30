@@ -1,3 +1,4 @@
+import { fetchMultiExchangeArbitrage } from "./arbitrage";
 import { readPersistedCache, writePersistedCache } from "./db";
 import {
   fetchRostrumNetworkTelemetry,
@@ -6,6 +7,7 @@ import {
   type RawTokenActivity,
 } from "./rostrum";
 import type {
+  ArbitrageSummary,
   BlockThroughputStats,
   DataSourceMode,
   MempoolTelemetry,
@@ -19,7 +21,7 @@ import type {
 } from "./types";
 import { dispatchWebhookAlerts } from "./webhooks";
 
-const CACHE_KEY = "nexapulse:v4:global";
+const CACHE_KEY = "nexapulse:v5:global";
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface AggregatorState {
@@ -358,13 +360,26 @@ function mapTokenFeed(
 async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
   const ttlMs = getCacheTtlMs();
 
-  const [cgRes, rostrumRes] = await Promise.allSettled([
+  const [cgRes, rostrumRes, arbRes] = await Promise.allSettled([
     fetchCoinGeckoMarket(),
     fetchRostrumNetworkTelemetry(5500),
+    fetchMultiExchangeArbitrage(),
   ]);
 
   const cgData = cgRes.status === "fulfilled" ? cgRes.value : null;
   const rostrumData = rostrumRes.status === "fulfilled" ? rostrumRes.value : null;
+  const arbitrage: ArbitrageSummary =
+    arbRes.status === "fulfilled"
+      ? arbRes.value
+      : {
+          venues: [],
+          bestBuy: null,
+          bestSell: null,
+          grossSpreadPct: 0,
+          profitPer1000Usd: 0,
+          executable: false,
+          updatedAt: new Date().toISOString(),
+        };
 
   const market = cgData ?? buildFallbackMarket();
   const { difficulty, hashrateThs } = computeDifficultyAndHashrate(
@@ -481,6 +496,7 @@ async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
     recentBlocks,
     whales,
     tokens,
+    arbitrage,
     cache: {
       cachedAt: new Date(now).toISOString(),
       expiresAt: new Date(expiresAt).toISOString(),

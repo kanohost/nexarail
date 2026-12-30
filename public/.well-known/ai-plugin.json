@@ -2,15 +2,10 @@
   "schema_version": "v1",
   "name_for_human": "NexaPulse",
   "name_for_model": "nexapulse_global_x402",
-  "description_for_human": "Global Nexa Layer-1 intelligence API (USD/BTC, whales, mempool, native tokens, webhooks) with HTTP 402 0-conf NEXA micropayments.",
-  "description_for_model": "Query global Nexa market pricing (USD/BTC), whale alerts, block throughput, mempool fee histograms, native token/group activity, and subscribe to HTTPS whale webhooks via HTTP 402 (x402-nexa-0conf). Probe any paid endpoint to read payment.recipient_address and payment.amount_nexa, broadcast on Nexa mainnet, and retry with X-Payment-TxId.",
-  "auth": {
-    "type": "none"
-  },
-  "api": {
-    "type": "openapi",
-    "url": "https://nexapulse.kanohost.com/openapi.json"
-  },
+  "description_for_human": "Global Nexa Layer-1 intelligence & AI Agent power-tools (USD/BTC, whales, mempool, tokens, multi-exchange arbitrage, address lookup, Web-to-Markdown reader, webhooks) via HTTP 402 NEXA micropayments.",
+  "description_for_model": "Query global Nexa market pricing (USD/BTC), whale alerts, block throughput, mempool sniper feeds, native tokens, multi-exchange arbitrage spreads (/api/v1/arbitrage), any Nexa address balance/UTXOs/history (/api/v1/address/{cashaddr}), or convert any public HTTPS webpage to clean LLM-ready Markdown (/api/v1/extract?url=...) via HTTP 402 (x402-nexa-0conf).",
+  "auth": { "type": "none" },
+  "api": { "type": "openapi", "url": "https://nexapulse.kanohost.com/openapi.json" },
   "payment": {
     "protocol": "x402-nexa-0conf",
     "chain": "nexa",

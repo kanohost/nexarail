@@ -93,6 +93,73 @@ export interface TokenFeedSummary {
   source: string;
 }
 
+export interface ExchangeQuote {
+  exchange: string;
+  pair: string;
+  bid: number;
+  ask: number;
+  last: number;
+  spreadPct: number;
+  volume24hUsd: number;
+  source: string;
+}
+
+export interface ArbitrageSummary {
+  venues: ExchangeQuote[];
+  bestBuy: { exchange: string; ask: number } | null;
+  bestSell: { exchange: string; bid: number } | null;
+  grossSpreadPct: number;
+  profitPer1000Usd: number;
+  executable: boolean;
+  updatedAt: string;
+}
+
+export interface NexaAddressUtxo {
+  txHash: string;
+  txPos: number;
+  outpointHash: string;
+  height: number;
+  satoshis: number;
+  nexa: number;
+  hasToken: boolean;
+}
+
+export interface NexaAddressIntel {
+  address: string;
+  balance: {
+    confirmedSatoshis: number;
+    unconfirmedSatoshis: number;
+    confirmedNexa: number;
+    unconfirmedNexa: number;
+    totalNexa: number;
+    valueUsd: number;
+  };
+  utxoCount: number;
+  utxos: NexaAddressUtxo[];
+  tokenBalances: {
+    confirmed: Record<string, number | string>;
+    unconfirmed: Record<string, number | string>;
+  };
+  txCount: number;
+  recentHistory: Array<{ txHash: string; height: number }>;
+  rostrumServer: string;
+  latencyMs: number;
+}
+
+export interface WebExtractResult {
+  url: string;
+  finalUrl: string;
+  title: string;
+  description: string;
+  wordCount: number;
+  charCount: number;
+  markdown: string;
+  links: Array<{ text: string; href: string }>;
+  truncated: boolean;
+  fetchedAt: string;
+  latencyMs: number;
+}
+
 export interface CacheMetadata {
   cachedAt: string;
   expiresAt: string;
@@ -111,6 +178,7 @@ export interface NexaPulseSnapshot {
   recentBlocks: RecentBlockSummary[];
   whales: WhaleAlert[];
   tokens: TokenFeedSummary;
+  arbitrage: ArbitrageSummary;
   cache: CacheMetadata;
 }
 

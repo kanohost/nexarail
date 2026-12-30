@@ -81,19 +81,24 @@ export async function fetchPaidNexaIntel(agentWif: string, utxo: {
       curl: {
         label: "cURL 402",
         lang: "bash",
-        code: `# 1. Probe any paid Nexa intelligence endpoint to get the HTTP 402 invoice
-curl -i https://nexapulse.kanohost.com/api/v1/data
+        code: `# 1. Probe any paid NexaPulse v3 endpoint to get the HTTP 402 invoice
+curl -i https://nexapulse.kanohost.com/api/v1/arbitrage
 
-# Other paid feeds:
-#   GET /api/v1/pulse    (compact low-latency USD/BTC + block snapshot)
-#   GET /api/v1/mempool  (mempool fee histogram, txids, block throughput)
-#   GET /api/v1/tokens   (live Nexa native token/group scanner)
+# Paid endpoints (all x402-nexa-0conf, 0-conf accepted):
+#   GET  /api/v1/data                 (full global snapshot)
+#   GET  /api/v1/pulse                (compact USD/BTC + block tip)
+#   GET  /api/v1/mempool              (mempool sniper & block throughput)
+#   GET  /api/v1/tokens               (live OP_GROUP / NFT scanner)
+#   GET  /api/v1/arbitrage            (multi-exchange MEXC/NonKYC spreads)
+#   GET  /api/v1/address/{cashaddr}   (live balance, UTXOs, tokens & history)
+#   GET  /api/v1/extract?url=https://...  (SSRF-safe Web-to-Markdown AI reader)
+#   POST /api/v1/webhooks             (HTTPS whale/token alert subscription)
 
 # 2. Pay ${invoice.amount_nexa} NEXA (~$${invoice.amount_usd_estimate.toFixed(6)} USD) to:
 #    ${invoice.recipient_address}
 
-# 3. Retry immediately with the broadcast txid/txidem (0-conf accepted)
-curl -s https://nexapulse.kanohost.com/api/v1/mempool \\
+# 3. Retry immediately with the broadcast txid/txidem (<1s):
+curl -s "https://nexapulse.kanohost.com/api/v1/extract?url=https://nexa.org" \\
   -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" | jq .`,
       },
       webhook: {

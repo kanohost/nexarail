@@ -33,13 +33,15 @@ type PaidEndpoint =
   | "/api/v1/data"
   | "/api/v1/pulse"
   | "/api/v1/mempool"
-  | "/api/v1/tokens";
+  | "/api/v1/tokens"
+  | "/api/v1/arbitrage";
 
 const ENDPOINTS: PaidEndpoint[] = [
   "/api/v1/data",
   "/api/v1/pulse",
   "/api/v1/mempool",
   "/api/v1/tokens",
+  "/api/v1/arbitrage",
 ];
 
 const JSON_TOKEN_REGEX =

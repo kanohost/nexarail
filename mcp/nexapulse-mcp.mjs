@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * NexaPulse Model Context Protocol (MCP) Server (stdio JSON-RPC 2.0)
+ * NexaPulse Model Context Protocol (MCP) Server v3 (stdio JSON-RPC 2.0)
  *
- * Lets Claude Desktop, Cursor, Antigravity, and autonomous AI Agents discover
- * and query NexaPulse telemetry, inspect HTTP 402 invoices, verify NEXA txids,
- * or autonomously pay via libnexa-ts + Rostrum (0-conf).
+ * Exposes NexaPulse Global Layer-1 Intelligence & AI Agent Power-Tools
+ * (market, whales, mempool, tokens, multi-exchange arbitrage, address lookup,
+ * and SSRF-safe Web-to-Markdown extraction) with HTTP 402 (x402-nexa-0conf).
  */
 
 import readline from "node:readline";
@@ -21,13 +21,13 @@ const TOOLS = [
   {
     name: "get_nexa_public_stats",
     description:
-      "Fetch free cached Nexa market price (USD/NGN), live Rostrum chain/mempool stats, Nigerian USD/NGN P2P FX benchmarks, and live on-chain whale alerts from NexaPulse.",
+      "Fetch free cached global Nexa market stats (USD/BTC), live Rostrum block throughput, mempool telemetry, on-chain whales, native token scanner, and multi-exchange arbitrage spreads.",
     inputSchema: {
       type: "object",
       properties: {
         refresh: {
           type: "boolean",
-          description: "Force refresh the 5-minute cache if true.",
+          description: "Force refresh the 5-minute edge cache if true.",
         },
       },
     },
@@ -35,37 +35,106 @@ const TOOLS = [
   {
     name: "get_nexa_402_invoice",
     description:
-      "Probe NexaPulse /api/v1/data without payment to retrieve the live HTTP 402 x402-nexa-0conf invoice (merchant CashAddr, required NEXA/satoshis, and protocol headers).",
+      "Probe any paid NexaPulse endpoint without payment to retrieve the live HTTP 402 x402-nexa-0conf invoice (merchant CashAddr, required NEXA/USD, and headers).",
     inputSchema: {
       type: "object",
-      properties: {},
-    },
-  },
-  {
-    name: "fetch_paid_nexa_pulse",
-    description:
-      "Submit a 64-character Nexa transaction ID (txid or txidem) via X-Payment-TxId to NexaPulse /api/v1/data for instant 0-conf verification and return the paid dataset + receipt.",
-    inputSchema: {
-      type: "object",
-      required: ["txid"],
       properties: {
-        txid: {
+        endpoint: {
           type: "string",
-          description: "64-character hex Nexa txid or txidem paying the 402 invoice.",
+          description:
+            "Endpoint path (default /api/v1/data). Examples: /api/v1/pulse, /api/v1/mempool, /api/v1/tokens, /api/v1/arbitrage.",
         },
       },
     },
   },
   {
-    name: "autopay_nexa_pulse",
+    name: "get_nexa_arbitrage",
     description:
-      "Autonomously settle the HTTP 402 NexaPulse invoice on Nexa mainnet using NEXA_AGENT_WIF + libnexa-ts + Rostrum broadcast, then return the verified 200 OK dataset.",
+      "Fetch live multi-exchange NEXA/USDT order-book quotes (MEXC, NonKYC, Biconomy) and cross-exchange arbitrage spreads from /api/v1/arbitrage.",
     inputSchema: {
       type: "object",
       properties: {
+        txid: {
+          type: "string",
+          description:
+            "Optional 64-char hex Nexa txid/txidem. Omit to inspect the HTTP 402 invoice.",
+        },
+      },
+    },
+  },
+  {
+    name: "lookup_nexa_address",
+    description:
+      "Query any Nexa mainnet CashAddr via /api/v1/address/{cashaddr} to retrieve confirmed/unconfirmed balance, UTXOs, native token balances, and transaction history directly from Rostrum.",
+    inputSchema: {
+      type: "object",
+      required: ["cashaddr"],
+      properties: {
+        cashaddr: {
+          type: "string",
+          description: "Valid Nexa CashAddr (e.g. nexa:nqtsq5g5...).",
+        },
+        txid: {
+          type: "string",
+          description:
+            "Optional 64-char hex Nexa txid/txidem paying the 402 invoice.",
+        },
+      },
+    },
+  },
+  {
+    name: "extract_web_markdown",
+    description:
+      "Fetch any public HTTPS webpage via /api/v1/extract and convert it to clean, LLM-ready Markdown with title, description, word count, and extracted links (SSRF-safe).",
+    inputSchema: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        url: {
+          type: "string",
+          description: "Public https:// webpage URL to extract.",
+        },
+        txid: {
+          type: "string",
+          description:
+            "Optional 64-char hex Nexa txid/txidem paying the 402 invoice.",
+        },
+      },
+    },
+  },
+  {
+    name: "fetch_paid_endpoint",
+    description:
+      "Submit a 64-character Nexa transaction ID (txid or txidem) via X-Payment-TxId to any paid NexaPulse endpoint for instant 0-conf verification.",
+    inputSchema: {
+      type: "object",
+      required: ["txid"],
+      properties: {
+        endpoint: {
+          type: "string",
+          description: "Paid endpoint path (default /api/v1/data).",
+        },
+        txid: {
+          type: "string",
+          description: "64-character hex Nexa txid or txidem.",
+        },
+      },
+    },
+  },
+  {
+    name: "autopay_nexa_endpoint",
+    description:
+      "Autonomously settle an HTTP 402 NexaPulse invoice on Nexa mainnet using NEXA_AGENT_WIF + libnexa-ts + Rostrum broadcast, then return the verified 200 OK JSON payload.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        endpoint: {
+          type: "string",
+          description: "Target paid endpoint path (default /api/v1/data).",
+        },
         dry_run: {
           type: "boolean",
-          description: "If true, build & validate the transaction without broadcasting.",
+          description: "If true, inspect invoice without broadcasting payment.",
         },
       },
     },
@@ -86,7 +155,7 @@ function rostrumRpc(method, params = [], timeoutMs = 8000) {
           jsonrpc: "2.0",
           id: 0,
           method: "server.version",
-          params: ["NexaPulse-MCP/1.0", "1.4.3"],
+          params: ["NexaPulse-MCP/3.0", "1.4.3"],
         })
       );
       ws.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
@@ -111,6 +180,30 @@ function rostrumRpc(method, params = [], timeoutMs = 8000) {
   });
 }
 
+function normalizeEndpoint(ep) {
+  const raw = String(ep || "/api/v1/data").trim();
+  return raw.startsWith("/") ? raw : `/${raw}`;
+}
+
+async function fetchWithOptionalTxid(path, txid) {
+  const headers = { Accept: "application/json" };
+  if (txid && String(txid).trim()) {
+    headers["X-Payment-TxId"] = String(txid).trim();
+  }
+  const res = await fetch(`${GATEWAY_BASE}${path}`, { headers });
+  return {
+    status: res.status,
+    headers: {
+      "x-payment-protocol": res.headers.get("x-payment-protocol"),
+      "x-payment-recipient": res.headers.get("x-payment-recipient"),
+      "x-payment-amount-nexa": res.headers.get("x-payment-amount-nexa"),
+      "x-payment-amount-usd": res.headers.get("x-payment-amount-usd"),
+      "x-payment-verified": res.headers.get("x-payment-verified"),
+    },
+    body: await res.json().catch(() => ({ error: "non_json_response" })),
+  };
+}
+
 async function handleToolCall(name, args = {}) {
   if (name === "get_nexa_public_stats") {
     const url = args.refresh
@@ -121,30 +214,34 @@ async function handleToolCall(name, args = {}) {
   }
 
   if (name === "get_nexa_402_invoice") {
-    const res = await fetch(`${GATEWAY_BASE}/api/v1/data`);
-    return {
-      status: res.status,
-      headers: {
-        "x-payment-protocol": res.headers.get("x-payment-protocol"),
-        "x-payment-recipient": res.headers.get("x-payment-recipient"),
-        "x-payment-amount-nexa": res.headers.get("x-payment-amount-nexa"),
-      },
-      body: await res.json(),
-    };
+    return fetchWithOptionalTxid(normalizeEndpoint(args.endpoint), null);
   }
 
-  if (name === "fetch_paid_nexa_pulse") {
-    const txid = String(args.txid || "").trim();
-    const res = await fetch(`${GATEWAY_BASE}/api/v1/data`, {
-      headers: { "X-Payment-TxId": txid },
-    });
-    return { status: res.status, body: await res.json() };
+  if (name === "get_nexa_arbitrage") {
+    return fetchWithOptionalTxid("/api/v1/arbitrage", args.txid);
   }
 
-  if (name === "autopay_nexa_pulse") {
-    const challenge = await fetch(`${GATEWAY_BASE}/api/v1/data`);
+  if (name === "lookup_nexa_address") {
+    const addr = encodeURIComponent(String(args.cashaddr || "").trim());
+    return fetchWithOptionalTxid(`/api/v1/address/${addr}`, args.txid);
+  }
+
+  if (name === "extract_web_markdown") {
+    const target = encodeURIComponent(String(args.url || "").trim());
+    return fetchWithOptionalTxid(`/api/v1/extract?url=${target}`, args.txid);
+  }
+
+  if (name === "fetch_paid_endpoint") {
+    return fetchWithOptionalTxid(normalizeEndpoint(args.endpoint), args.txid);
+  }
+
+  if (name === "autopay_nexa_endpoint") {
+    const ep = normalizeEndpoint(args.endpoint);
+    const challenge = await fetch(`${GATEWAY_BASE}${ep}`);
     const challengeBody = await challenge.json();
-    if (challenge.status !== 402) return { status: challenge.status, body: challengeBody };
+    if (challenge.status !== 402) {
+      return { status: challenge.status, body: challengeBody };
+    }
 
     const inv = challengeBody.payment;
     const reqSats = UnitUtils.parseNEXA(String(inv.amount_nexa));
@@ -190,7 +287,7 @@ async function handleToolCall(name, args = {}) {
     const txid = await rostrumRpc("blockchain.transaction.broadcast", [
       tx.checkedSerialize(),
     ]);
-    const paidRes = await fetch(`${GATEWAY_BASE}/api/v1/data`, {
+    const paidRes = await fetch(`${GATEWAY_BASE}${ep}`, {
       headers: { "X-Payment-TxId": String(txid) },
     });
     return { status: paidRes.status, txid, body: await paidRes.json() };
@@ -223,7 +320,7 @@ rl.on("line", async (line) => {
         result: {
           protocolVersion: "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "nexapulse-mcp", version: "1.0.0" },
+          serverInfo: { name: "nexapulse-mcp", version: "3.0.0" },
         },
       });
       return;
