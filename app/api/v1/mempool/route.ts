@@ -15,7 +15,7 @@ async function handleMempoolRequest(
   return NextResponse.json(
     {
       status: "ok",
-      service: "NexaPulse",
+      service: "NexaRail",
       version: "2.0.0",
       feed: "mempool_sniper",
       payment_receipt: receipt,

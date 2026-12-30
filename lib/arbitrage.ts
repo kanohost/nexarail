@@ -88,7 +88,7 @@ async function fetchCoinPaprikaMarkets(): Promise<ExchangeQuote[]> {
     const res = await fetch(
       "https://api.coinpaprika.com/v1/coins/nexa-nexa/markets?quotes=USD",
       {
-        headers: { Accept: "application/json", "User-Agent": "NexaPulse/3.0" },
+        headers: { Accept: "application/json", "User-Agent": "NexaRail/3.0" },
         signal: AbortSignal.timeout(4500),
         cache: "no-store",
       }

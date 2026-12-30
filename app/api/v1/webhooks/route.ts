@@ -12,7 +12,7 @@ export async function GET(): Promise<NextResponse> {
   const stats = await getGatewayStats();
   const invoice = buildPaymentInvoice(getNexa402Config());
   return NextResponse.json({
-    service: "NexaPulse Webhooks",
+    service: "NexaRail Webhooks",
     active_subscriptions: stats.activeWebhooks,
     registration: {
       method: "POST",

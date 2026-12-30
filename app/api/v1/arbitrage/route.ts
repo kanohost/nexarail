@@ -15,7 +15,7 @@ async function handleArbitrageRequest(
   return NextResponse.json(
     {
       status: "ok",
-      service: "NexaPulse",
+      service: "NexaRail",
       version: "3.0.0",
       feed: "multi_exchange_arbitrage",
       payment_receipt: receipt,

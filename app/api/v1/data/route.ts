@@ -15,7 +15,7 @@ async function handlePaidDataRequest(
   return NextResponse.json(
     {
       status: "ok",
-      service: "NexaPulse",
+      service: "NexaRail",
       version: "1.0.0",
       payment_receipt: receipt,
       data: snapshot,

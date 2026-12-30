@@ -101,9 +101,9 @@ export async function dispatchWebhookAlerts(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "User-Agent": "NexaPulse-Webhook/2.0",
-          "X-NexaPulse-Event": eventName,
-          "X-NexaPulse-TxId": eventTxid,
+          "User-Agent": "NexaRail-Webhook/2.0",
+          "X-NexaRail-Event": eventName,
+          "X-NexaRail-TxId": eventTxid,
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(4500),

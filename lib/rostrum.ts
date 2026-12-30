@@ -126,7 +126,7 @@ async function executeOnServer<T>(
         jsonrpc: "2.0",
         id: versionRequestId,
         method: "server.version",
-        params: ["NexaPulse/1.0", "1.4.3"],
+        params: ["NexaRail/1.0", "1.4.3"],
       });
       ws.send(versionPayload);
 

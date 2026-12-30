@@ -78,7 +78,7 @@ export async function GET(
     return NextResponse.json(
       {
         status: "ok",
-        service: "NexaPulse",
+        service: "NexaRail",
         version: "3.0.0",
         feed: "address_intelligence",
         payment_receipt: verification.receipt,

@@ -12,7 +12,7 @@ export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
       status: "healthy",
-      service: "NexaPulse",
+      service: "NexaRail",
       timestamp: new Date().toISOString(),
       network: config.network,
       cache_mode: snapshot.cache.mode,

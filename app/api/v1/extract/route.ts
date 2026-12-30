@@ -38,7 +38,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         status: "ok",
-        service: "NexaPulse",
+        service: "NexaRail",
         version: "3.0.0",
         feed: "web_to_markdown",
         payment_receipt: verification.receipt,

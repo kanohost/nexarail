@@ -15,7 +15,7 @@ async function handleTokensRequest(
   return NextResponse.json(
     {
       status: "ok",
-      service: "NexaPulse",
+      service: "NexaRail",
       version: "2.0.0",
       feed: "native_tokens",
       payment_receipt: receipt,

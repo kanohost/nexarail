@@ -155,7 +155,7 @@ export function createPaymentRequiredResponse(options?: {
       "X-Payment-Amount-Satoshis": String(invoice.amount_satoshis),
       "X-Payment-Amount-Usd": String(invoice.amount_usd_estimate),
       "X-Payment-Pricing-Mode": invoice.pricing_mode,
-      "WWW-Authenticate": `Nexa402 realm="NexaPulse", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
+      "WWW-Authenticate": `Nexa402 realm="NexaRail", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
     },
   });
 }

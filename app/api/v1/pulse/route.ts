@@ -15,7 +15,7 @@ async function handlePaidPulseRequest(
   return NextResponse.json(
     {
       status: "ok",
-      service: "NexaPulse",
+      service: "NexaRail",
       version: "2.0.0",
       feed: "compact_pulse",
       payment_receipt: receipt,

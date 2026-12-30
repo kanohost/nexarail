@@ -115,7 +115,7 @@ async function executeRostrumTls<T>(
       jsonrpc: "2.0",
       id: 0,
       method: "server.version",
-      params: ["NexaPulseEdge/2.0", "1.4.3"],
+      params: ["NexaRailEdge/2.0", "1.4.3"],
     });
     const batchMsgs = calls
       .map((c, idx) =>
@@ -244,7 +244,7 @@ async function fetchCoinGeckoGlobal(): Promise<NexaMarketStats | null> {
       {
         headers: {
           Accept: "application/json",
-          "User-Agent": "NexaPulse/2.0 (+https://nexarail.kanohost.uk)",
+          "User-Agent": "NexaRail/2.0 (+https://nexarail.kanohost.uk)",
         },
         signal: AbortSignal.timeout(5000),
       }
@@ -751,9 +751,9 @@ async function dispatchWebhooksD1(env: Env, snapshot: NexaPulseSnapshot): Promis
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "User-Agent": "NexaPulse-Webhook/2.0",
-            "X-NexaPulse-Event": eventName,
-            "X-NexaPulse-TxId": eventTxid,
+            "User-Agent": "NexaRail-Webhook/2.0",
+            "X-NexaRail-Event": eventName,
+            "X-NexaRail-TxId": eventTxid,
           },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(4500),
@@ -953,7 +953,7 @@ function build402Response(
       "X-Payment-Amount-Satoshis": String(invoice.amount_satoshis),
       "X-Payment-Amount-Usd": String(invoice.amount_usd_estimate),
       "X-Payment-Pricing-Mode": invoice.pricing_mode,
-      "WWW-Authenticate": `Nexa402 realm="NexaPulse", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
+      "WWW-Authenticate": `Nexa402 realm="NexaRail", chain="${invoice.chain}", network="${invoice.network}", recipient="${invoice.recipient_address}", amount="${invoice.amount_nexa}", protocol="${invoice.payment_protocol}"`,
     }
   );
 }
@@ -1181,7 +1181,7 @@ async function verifyPayment(
 function buildLlmsTxt(env: Env, spotPriceUsd: number): string {
   const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
   const inv = getInvoice(env, spotPriceUsd);
-  return `# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Micropayment Gateway
+  return `# NexaRail — Global Nexa Intelligence & HTTP 402 AI Micropayment Gateway
 
 > Real-time Nexa Layer-1 market telemetry (USD/BTC), on-chain whale alerts, block throughput,
 > mempool sniper feeds, native token/group scanning, and HTTPS whale webhooks.
@@ -1229,7 +1229,7 @@ function buildOpenApi(env: Env, spotPriceUsd: number) {
   return {
     openapi: "3.1.0",
     info: {
-      title: "NexaPulse Global x402 API",
+      title: "NexaRail Global x402 API",
       version: "2.0.0",
       description: `Global Nexa Layer-1 market, whale, mempool, token, and webhook intelligence gated by HTTP 402 (${inv.payment_protocol}).`,
     },
@@ -1254,7 +1254,7 @@ function buildAiPlugin(env: Env, spotPriceUsd: number) {
   const inv = getInvoice(env, spotPriceUsd);
   return {
     schema_version: "v1",
-    name_for_human: "NexaPulse",
+    name_for_human: "NexaRail",
     name_for_model: "nexapulse_global_x402",
     description_for_human: "Global Nexa Layer-1 market, whale, mempool, token, and webhook API with HTTP 402 0-conf NEXA micropayments.",
     description_for_model: `Fetch live global Nexa USD/BTC pricing, whale flows, recent block throughput, mempool sniper telemetry, native token/group activity, and subscribe to HTTPS whale webhooks via HTTP 402 (${inv.payment_protocol}). Pay ${inv.amount_nexa} NEXA (~$${inv.amount_usd_estimate.toFixed(6)} USD) to ${inv.recipient_address} and retry with X-Payment-TxId.`,
@@ -1334,7 +1334,7 @@ const worker = {
         return jsonResponse(
           {
             status: "ok",
-            service: "NexaPulse",
+            service: "NexaRail",
             version: "2.0.0",
             feed: "compact_pulse",
             payment_receipt: receipt,
@@ -1363,7 +1363,7 @@ const worker = {
         return jsonResponse(
           {
             status: "ok",
-            service: "NexaPulse",
+            service: "NexaRail",
             version: "2.0.0",
             feed: "mempool_sniper",
             payment_receipt: receipt,
@@ -1384,7 +1384,7 @@ const worker = {
         return jsonResponse(
           {
             status: "ok",
-            service: "NexaPulse",
+            service: "NexaRail",
             version: "2.0.0",
             feed: "native_tokens",
             payment_receipt: receipt,
@@ -1400,7 +1400,7 @@ const worker = {
         );
       }
       return jsonResponse(
-        { status: "ok", service: "NexaPulse", version: "2.0.0", payment_receipt: receipt, data: snapshot },
+        { status: "ok", service: "NexaRail", version: "2.0.0", payment_receipt: receipt, data: snapshot },
         200,
         headers
       );
@@ -1412,7 +1412,7 @@ const worker = {
       if (request.method === "GET") {
         const stats = await getGatewayStats(env);
         return jsonResponse({
-          service: "NexaPulse Webhooks",
+          service: "NexaRail Webhooks",
           active_subscriptions: stats.activeWebhooks,
           registration: {
             method: "POST",
@@ -1495,7 +1495,7 @@ const worker = {
       const snapshot = await getCachedSnapshot(env, false, ctx);
       return jsonResponse({
         status: "healthy",
-        service: "NexaPulse",
+        service: "NexaRail",
         version: "2.0.0",
         runtime: "cloudflare-workers-edge",
         timestamp: new Date().toISOString(),
