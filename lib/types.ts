@@ -61,7 +61,7 @@ export interface WhaleAlert {
   amountNexa: number;
   amountUsd: number;
   sizeBytes?: number;
-  direction: "consolidation" | "mempool_0conf" | "whale_transfer" | "mining_payout";
+  direction: "consolidation" | "mempool_0conf" | "whale_transfer" | "mining_payout" | "utxo_flow";
   confirmations: number;
   height?: number;
   timestampIso: string;

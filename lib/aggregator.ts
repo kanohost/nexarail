@@ -1,5 +1,9 @@
 import { fetchMultiExchangeArbitrage } from "./arbitrage";
-import { readPersistedCache, writePersistedCache } from "./db";
+import {
+  readPersistedCache,
+  upsertAndListRecentWhales,
+  writePersistedCache,
+} from "./db";
 import {
   fetchRostrumNetworkTelemetry,
   fetchRostrumOnChainIntel,
@@ -311,6 +315,8 @@ function buildFallbackWhaleAlerts(
   }));
 }
 
+const TRUE_WHALE_MIN_NEXA = 100_000_000;
+
 function mapLiveWhales(rawWhales: RawOnChainWhale[], market: NexaMarketStats): WhaleAlert[] {
   return rawWhales.map((w) => {
     const amountUsd = Number((w.amountNexa * market.priceUsd).toFixed(2));
@@ -320,7 +326,9 @@ function mapLiveWhales(rawWhales: RawOnChainWhale[], market: NexaMarketStats): W
         ? "consolidation"
         : w.confirmations === 0
           ? "mempool_0conf"
-          : "whale_transfer";
+          : w.amountNexa >= TRUE_WHALE_MIN_NEXA
+            ? "whale_transfer"
+            : "utxo_flow";
 
     return {
       txid: w.txid,
@@ -476,7 +484,15 @@ async function computeFreshSnapshot(): Promise<NexaPulseSnapshot> {
     estimatedConfirmBlocks: network.mempoolTxCount > 40 ? 2 : 1,
   };
 
-  if (whales.length === 0) {
+  const persistedWhales = await upsertAndListRecentWhales(
+    whales,
+    network.blockHeight,
+    market.priceUsd,
+    TRUE_WHALE_MIN_NEXA
+  );
+  if (persistedWhales.length > 0) {
+    whales = persistedWhales;
+  } else if (whales.length === 0) {
     whales = buildFallbackWhaleAlerts(market, network.blockHeight);
   }
 

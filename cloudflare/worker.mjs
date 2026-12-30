@@ -5,6 +5,7 @@ import { connect } from "cloudflare:sockets";
 const CACHE_KEY = "nexapulse:v5:global";
 const DEFAULT_TTL_MS = 300000;
 const DEFAULT_SPOT_USD = 0.000000314;
+const TRUE_WHALE_MIN_NEXA = 100000000;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="8" fill="#111113"/><path d="M12.5 50V29.5C12.5 16.5 26 14 32.5 23L41 34.8C43.2 37.8 45.5 36.8 45.5 33.2V19" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><path d="M20.5 50V30.5C20.5 24.5 25 23.8 28 28L37 40.5C42.5 48.2 53 45.8 53 34.5V23.5" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><circle cx="53" cy="14.5" r="4.2" fill="#D9381E"/></svg>';
 const FAVICON_URI = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
@@ -249,8 +250,8 @@ async function scanIntel(tipHeight, market) {
     }));
     const posCalls = [];
     for (const h of headers) {
-      const cnt = Math.min(Math.max(h.txcount ?? 1, 1), 6);
-      for (let p = 0; p < cnt; p++) posCalls.push({ method: "blockchain.transaction.id_from_pos", params: [h.height, p] });
+      const cnt = Math.min(Math.max(h.txcount ?? 1, 1), 10);
+      for (let p = 1; p < cnt; p++) posCalls.push({ method: "blockchain.transaction.id_from_pos", params: [h.height, p] });
     }
     let blkTxids = [];
     if (posCalls.length) {
@@ -265,28 +266,46 @@ async function scanIntel(tipHeight, market) {
     for (const tx of txs) {
       if (!tx || !Array.isArray(tx.vout) || !tx.vout.length) continue;
       const isCb = !tx.vin || !tx.vin.length || tx.vin.some((v) => v.coinbase != null);
-      let sats = 0, maxOut = -1, toAddr = "Script Output";
+      const senders = new Set();
+      if (!isCb) {
+        for (const vin of (tx.vin || [])) {
+          for (const a of (Array.isArray(vin.addresses) ? vin.addresses : [])) senders.add(String(a).toLowerCase());
+          if (typeof vin.address === "string") senders.add(vin.address.toLowerCase());
+        }
+      }
+      let extSats = 0, selfSats = 0, maxExt = -1, extTo = "Script Output", maxSelf = -1, selfTo = "Script Output";
       const uSec = tx.time || tx.blocktime;
       const tsIso = typeof uSec === "number" && uSec > 1e9 ? new Date(uSec * 1000).toISOString() : new Date().toISOString();
       const confs = Math.max(0, Number(tx.confirmations ?? 0));
       for (const out of tx.vout) {
-        const os = typeof out.value_satoshi === "number" ? out.value_satoshi : Math.round((out.value_coin ?? out.value ?? 0) * 100);
-        sats += os;
-        if (os > maxOut) { maxOut = os; toAddr = out.scriptPubKey?.addresses?.[0] || out.scriptPubKey?.address || "Script Template"; }
         const spk = out.scriptPubKey;
+        const os = typeof out.value_satoshi === "number" ? out.value_satoshi : Math.round((out.value_coin ?? out.value ?? 0) * 100);
+        const outAddrs = [...(typeof spk?.address === "string" ? [spk.address] : []), ...(Array.isArray(spk?.addresses) ? spk.addresses : [])];
+        const primary = outAddrs[0] || "Script Template";
+        const isSelfOut = !isCb && outAddrs.length > 0 && outAddrs.every((a) => senders.has(String(a).toLowerCase()));
+        if (isSelfOut) {
+          selfSats += os;
+          if (os > maxSelf) { maxSelf = os; selfTo = primary; }
+        } else {
+          extSats += os;
+          if (os > maxExt) { maxExt = os; extTo = primary; }
+        }
         if (spk && spk.token_id_hex && spk.group) {
           tokenHits.push({ txid: tx.txid, tokenIdHex: spk.token_id_hex, groupAddress: spk.group, quantity: spk.groupQuantity != null ? String(spk.groupQuantity) : "0", isAuthority: Number(spk.groupAuthority ?? 0) > 0, confirmations: confs, height: tx.height, timestampIso: tsIso });
         }
       }
-      if (sats <= 0) continue;
-      const fromAddr = isCb ? "Coinbase Block #" + (tx.height ?? tipHeight) : tx.vin?.[0]?.addresses?.[0] || "Multi-Input Wallet";
-      const isCons = !isCb && fromAddr === toAddr;
-      const amtNexa = Number((sats / 100).toFixed(2));
+      const isCons = !isCb && extSats === 0;
+      const effSats = isCb ? (extSats + selfSats) : (isCons ? selfSats : extSats);
+      if (effSats <= 0) continue;
+      const fromAddr = isCb ? "Coinbase Block #" + (tx.height ?? tipHeight) : (tx.vin?.[0]?.addresses?.[0] || tx.vin?.[0]?.address || [...senders][0] || "Multi-Input Wallet");
+      const toAddr = isCons ? selfTo : extTo;
+      const amtNexa = Number((effSats / 100).toFixed(2));
+      const direction = isCb ? "mining_payout" : isCons ? "consolidation" : confs === 0 ? "mempool_0conf" : amtNexa >= TRUE_WHALE_MIN_NEXA ? "whale_transfer" : "utxo_flow";
       whales.push({
         txid: tx.txid, txidem: tx.txidem, amountNexa: amtNexa,
         amountUsd: Number((amtNexa * market.priceUsd).toFixed(2)),
         sizeBytes: typeof tx.size === "number" ? tx.size : undefined,
-        direction: isCb ? "mining_payout" : isCons ? "consolidation" : confs === 0 ? "mempool_0conf" : "whale_transfer",
+        direction,
         confirmations: confs, height: tx.height, timestampIso: tsIso,
         fromLabel: abbr(fromAddr), toLabel: isCons ? abbr(toAddr) + " (Self)" : abbr(toAddr), isLiveOnChain: true,
       });
@@ -305,7 +324,7 @@ async function scanIntel(tipHeight, market) {
     });
     return {
       recentBlocks, mempoolTxids: memTxids.slice(0, 12), feeHistogram,
-      whales: whales.sort((a, b) => b.amountNexa - a.amountNexa).slice(0, 6),
+      whales: whales.sort((a, b) => b.amountNexa - a.amountNexa).slice(0, 12),
       tokens: { scannedBlocks: headers.length, scannedTxs: txs.length, activeTokenCount: new Set(items.map((x) => x.tokenIdHex)).size, items, source: "rostrum-live-groups" },
       tipHeader: headers[0] || null,
     };
@@ -420,7 +439,46 @@ async function extractMarkdown(rawUrl) {
   return { url: chk.url, finalUrl, title, description, wordCount: md ? md.split(/\s+/).filter(Boolean).length : 0, charCount: md.length, markdown: md, links, truncated, fetchedAt: new Date().toISOString(), latencyMs: Number((performance.now() - t0).toFixed(1)) };
 }
 
-async function fetchFresh(ttlMs) {
+async function persistAndLoadWhales(env, liveWhales, tipHeight, priceUsd) {
+  if (!env?.DB) return liveWhales.filter((w) => w.amountNexa >= TRUE_WHALE_MIN_NEXA).slice(0, 8);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const cutoff24h = new Date(nowMs - 86400000).toISOString();
+  const cutoff48h = new Date(nowMs - 172800000).toISOString();
+  try {
+    const trueWhales = liveWhales.filter((w) => w.isLiveOnChain && w.direction !== "mining_payout" && w.amountNexa >= TRUE_WHALE_MIN_NEXA);
+    for (const w of trueWhales) {
+      await env.DB.prepare("INSERT INTO whale_events (txid, txidem, amount_nexa, amount_usd, size_bytes, direction, confirmations, height, timestamp_iso, from_label, to_label, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(txid) DO UPDATE SET confirmations = MAX(whale_events.confirmations, excluded.confirmations), amount_usd = excluded.amount_usd, height = COALESCE(excluded.height, whale_events.height), direction = CASE WHEN excluded.confirmations > 0 AND whale_events.direction = 'mempool_0conf' THEN 'whale_transfer' ELSE whale_events.direction END").bind(w.txid, w.txidem || null, w.amountNexa, w.amountUsd, w.sizeBytes ?? null, w.direction, w.confirmations, w.height ?? null, w.timestampIso, w.fromLabel, w.toLabel, nowIso).run();
+    }
+    await env.DB.prepare("DELETE FROM whale_events WHERE seen_at < ?").bind(cutoff48h).run();
+    const res = await env.DB.prepare("SELECT txid, txidem, amount_nexa, size_bytes, direction, confirmations, height, timestamp_iso, from_label, to_label FROM whale_events WHERE timestamp_iso >= ? AND amount_nexa >= ? ORDER BY timestamp_iso DESC, amount_nexa DESC LIMIT 8").bind(cutoff24h, TRUE_WHALE_MIN_NEXA).all();
+    const rows = res.results || [];
+    if (rows.length > 0) {
+      return rows.map((r) => {
+        const amt = Number(r.amount_nexa);
+        const h = r.height != null ? Number(r.height) : undefined;
+        const confs = h && tipHeight >= h ? (tipHeight - h + 1) : Math.max(0, Number(r.confirmations || 0));
+        return {
+          txid: String(r.txid),
+          txidem: r.txidem ? String(r.txidem) : undefined,
+          amountNexa: amt,
+          amountUsd: Number((amt * priceUsd).toFixed(2)),
+          sizeBytes: r.size_bytes != null ? Number(r.size_bytes) : undefined,
+          direction: confs > 0 && r.direction === "mempool_0conf" ? "whale_transfer" : String(r.direction),
+          confirmations: confs,
+          height: h,
+          timestampIso: String(r.timestamp_iso),
+          fromLabel: String(r.from_label),
+          toLabel: String(r.to_label),
+          isLiveOnChain: true,
+        };
+      });
+    }
+  } catch {}
+  return liveWhales.slice(0, 6);
+}
+
+async function fetchFresh(ttlMs, env = null) {
   const [cgRes, rostRes, arbRes] = await Promise.allSettled([
     fetchCoinGecko(),
     callRostrum([
@@ -469,7 +527,8 @@ async function fetchFresh(ttlMs) {
     velocityTxsPerMin: avgBlockTimeSec > 0 ? Number(((avgTxPerBlock / avgBlockTimeSec) * 60).toFixed(2)) : 0,
     estimatedConfirmBlocks: memCount > 40 ? 2 : 1,
   };
-  const whales = intel.whales.length ? intel.whales : [{
+  const persistedWhales = await persistAndLoadWhales(env, intel.whales, network.blockHeight, market.priceUsd);
+  const whales = persistedWhales.length ? persistedWhales : intel.whales.length ? intel.whales.slice(0, 6) : [{
     txid: "589b75022dc4c0cf5a58698aa77720bf8eac6172fb25c0a7f58c850282b25efd", amountNexa: 620357646.04,
     amountUsd: Number((620357646.04 * market.priceUsd).toFixed(2)), direction: "whale_transfer", confirmations: 2,
     timestampIso: new Date(Date.now() - 120000).toISOString(), fromLabel: "nexa:nqtsq5g5n…54ks9", toLabel: "nexa:nqtsq5g5t…cpyj7", isLiveOnChain: false,
@@ -509,7 +568,7 @@ async function dispatchHooks(env, snap) {
 }
 
 async function refreshAndPersist(env, ttlMs) {
-  const fresh = await fetchFresh(ttlMs);
+  const fresh = await fetchFresh(ttlMs, env);
   const now = Date.now(), exp = now + ttlMs;
   memCache = { snapshot: fresh, cachedAtMs: now, expiresAtMs: exp, refreshCount: fresh.cache.refreshCount };
   try {

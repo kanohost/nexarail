@@ -425,8 +425,8 @@ export async function fetchRostrumOnChainIntel(
 
   const posCalls: Array<{ method: string; params: unknown[] }> = [];
   for (const hdr of recentHeaders) {
-    const count = Math.min(Math.max(hdr.txcount ?? 1, 1), 6);
-    for (let pos = 0; pos < count; pos++) {
+    const count = Math.min(Math.max(hdr.txcount ?? 1, 1), 10);
+    for (let pos = 1; pos < count; pos++) {
       posCalls.push({
         method: "blockchain.transaction.id_from_pos",
         params: [hdr.height, pos],
@@ -488,9 +488,19 @@ export async function fetchRostrumOnChainIntel(
     const isCoinbase =
       !tx.vin || tx.vin.length === 0 || tx.vin.some((v) => v.coinbase != null);
 
-    let totalSats = 0;
-    let maxOutSats = -1;
-    let toAddress = "Script Output";
+    const senders = new Set<string>();
+    if (!isCoinbase) {
+      for (const vin of tx.vin ?? []) {
+        for (const a of vin.addresses ?? []) senders.add(a.toLowerCase());
+      }
+    }
+
+    let extSats = 0;
+    let selfSats = 0;
+    let maxExtSats = -1;
+    let extTo = "Script Output";
+    let maxSelfSats = -1;
+    let selfTo = "Script Output";
 
     const unixSec = tx.time || tx.blocktime;
     const timestampIso =
@@ -500,20 +510,35 @@ export async function fetchRostrumOnChainIntel(
     const confirmations = Math.max(0, Number(tx.confirmations ?? 0));
 
     for (const out of tx.vout) {
+      const spk = out.scriptPubKey;
       const sats =
         typeof out.value_satoshi === "number"
           ? out.value_satoshi
           : Math.round((out.value_coin ?? out.value ?? 0) * 100);
-      totalSats += sats;
-      if (sats > maxOutSats) {
-        maxOutSats = sats;
-        toAddress =
-          out.scriptPubKey?.addresses?.[0] ||
-          out.scriptPubKey?.address ||
-          "Script Template";
+      const outAddrs = [
+        ...(typeof spk?.address === "string" ? [spk.address] : []),
+        ...(Array.isArray(spk?.addresses) ? spk.addresses : []),
+      ];
+      const primary = outAddrs[0] || "Script Template";
+      const isSelfOut =
+        !isCoinbase &&
+        outAddrs.length > 0 &&
+        outAddrs.every((a) => senders.has(a.toLowerCase()));
+
+      if (isSelfOut) {
+        selfSats += sats;
+        if (sats > maxSelfSats) {
+          maxSelfSats = sats;
+          selfTo = primary;
+        }
+      } else {
+        extSats += sats;
+        if (sats > maxExtSats) {
+          maxExtSats = sats;
+          extTo = primary;
+        }
       }
 
-      const spk = out.scriptPubKey;
       if (spk && spk.token_id_hex && spk.group) {
         rawTokenHits.push({
           txid: tx.txid,
@@ -528,19 +553,27 @@ export async function fetchRostrumOnChainIntel(
       }
     }
 
-    if (totalSats <= 0) continue;
+    const isConsolidation = !isCoinbase && extSats === 0;
+    const effectiveSats = isCoinbase
+      ? extSats + selfSats
+      : isConsolidation
+        ? selfSats
+        : extSats;
+
+    if (effectiveSats <= 0) continue;
 
     const fromAddress = isCoinbase
       ? `Coinbase Block #${tx.height ?? tipHeight}`
-      : tx.vin?.[0]?.addresses?.[0] || "Multi-Input Wallet";
+      : tx.vin?.[0]?.addresses?.[0] || Array.from(senders)[0] || "Multi-Input Wallet";
+    const toAddress = isConsolidation ? selfTo : extTo;
 
     whales.push({
       txid: tx.txid,
       txidem: tx.txidem,
-      amountNexa: Number((totalSats / 100).toFixed(2)),
+      amountNexa: Number((effectiveSats / 100).toFixed(2)),
       sizeBytes: typeof tx.size === "number" ? tx.size : undefined,
       isCoinbase,
-      isConsolidation: !isCoinbase && fromAddress === toAddress,
+      isConsolidation,
       confirmations,
       height: tx.height,
       timestampIso,

@@ -147,6 +147,21 @@ async function initializeSchema(client: Client): Promise<void> {
         status TEXT NOT NULL DEFAULT 'active'
       )`,
       `CREATE INDEX IF NOT EXISTS idx_bazaar_status ON bazaar_routes (status, calls_count DESC)`,
+      `CREATE TABLE IF NOT EXISTS whale_events (
+        txid TEXT PRIMARY KEY,
+        txidem TEXT,
+        amount_nexa REAL NOT NULL,
+        amount_usd REAL NOT NULL,
+        size_bytes INTEGER,
+        direction TEXT NOT NULL,
+        confirmations INTEGER NOT NULL DEFAULT 0,
+        height INTEGER,
+        timestamp_iso TEXT NOT NULL,
+        from_label TEXT NOT NULL,
+        to_label TEXT NOT NULL,
+        seen_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_whale_events_ts ON whale_events (timestamp_iso DESC)`,
     ],
     "write"
   );
@@ -577,6 +592,112 @@ export async function recordBazaarCall(slug: string, paidNexa: number): Promise<
     });
   } catch {
     // Non-fatal
+  }
+}
+
+export async function upsertAndListRecentWhales(
+  liveWhales: Array<{
+    txid: string;
+    txidem?: string;
+    amountNexa: number;
+    amountUsd: number;
+    sizeBytes?: number;
+    direction: "consolidation" | "mempool_0conf" | "whale_transfer" | "mining_payout" | "utxo_flow";
+    confirmations: number;
+    height?: number;
+    timestampIso: string;
+    fromLabel: string;
+    toLabel: string;
+    isLiveOnChain: boolean;
+  }>,
+  tipHeight: number,
+  priceUsd: number,
+  minNexa = 100_000_000
+) {
+  try {
+    const client = await getClient();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cutoff24h = new Date(nowMs - 86_400_000).toISOString();
+    const cutoff48h = new Date(nowMs - 172_800_000).toISOString();
+
+    const trueWhales = liveWhales.filter(
+      (w) => w.isLiveOnChain && w.direction !== "mining_payout" && w.amountNexa >= minNexa
+    );
+    for (const w of trueWhales) {
+      await client.execute({
+        sql: `INSERT INTO whale_events (
+                txid, txidem, amount_nexa, amount_usd, size_bytes, direction,
+                confirmations, height, timestamp_iso, from_label, to_label, seen_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(txid) DO UPDATE SET
+                confirmations = MAX(whale_events.confirmations, excluded.confirmations),
+                amount_usd = excluded.amount_usd,
+                height = COALESCE(excluded.height, whale_events.height),
+                direction = CASE
+                  WHEN excluded.confirmations > 0 AND whale_events.direction = 'mempool_0conf'
+                  THEN 'whale_transfer'
+                  ELSE whale_events.direction
+                END`,
+        args: [
+          w.txid,
+          w.txidem ?? null,
+          w.amountNexa,
+          w.amountUsd,
+          w.sizeBytes ?? null,
+          w.direction,
+          w.confirmations,
+          w.height ?? null,
+          w.timestampIso,
+          w.fromLabel,
+          w.toLabel,
+          nowIso,
+        ],
+      });
+    }
+
+    await client.execute({
+      sql: `DELETE FROM whale_events WHERE seen_at < ?`,
+      args: [cutoff48h],
+    });
+
+    const res = await client.execute({
+      sql: `SELECT txid, txidem, amount_nexa, size_bytes, direction, confirmations, height, timestamp_iso, from_label, to_label
+            FROM whale_events
+            WHERE timestamp_iso >= ? AND amount_nexa >= ?
+            ORDER BY timestamp_iso DESC, amount_nexa DESC
+            LIMIT 8`,
+      args: [cutoff24h, minNexa],
+    });
+
+    return res.rows.map((r) => {
+      const amt = Number(r.amount_nexa);
+      const h = r.height != null ? Number(r.height) : undefined;
+      const confs =
+        h && tipHeight >= h
+          ? tipHeight - h + 1
+          : Math.max(0, Number(r.confirmations ?? 0));
+      const rawDir = String(r.direction);
+      const direction = (
+        confs > 0 && rawDir === "mempool_0conf" ? "whale_transfer" : rawDir
+      ) as "consolidation" | "mempool_0conf" | "whale_transfer" | "mining_payout" | "utxo_flow";
+      return {
+        txid: String(r.txid),
+        txidem: r.txidem ? String(r.txidem) : undefined,
+        amountNexa: amt,
+        amountUsd: Number((amt * priceUsd).toFixed(2)),
+        sizeBytes: r.size_bytes != null ? Number(r.size_bytes) : undefined,
+        direction,
+        confirmations: confs,
+        height: h,
+        timestampIso: String(r.timestamp_iso),
+        fromLabel: String(r.from_label),
+        toLabel: String(r.to_label),
+        isLiveOnChain: true,
+      };
+    });
+  } catch {
+    return [];
   }
 }
 
