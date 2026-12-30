@@ -2,7 +2,7 @@
 
 **Zero-Confirmation HTTP 402 Payment Rails & On-Chain Intelligence for Autonomous AI Agents on Nexa.**
 
-- **Domain:** https://nexarail.com (staging preview: https://nexapulse.kanohost.com)
+- **Domain:** https://nexarail.com (staging preview: https://nexarail.kanohost.uk)
 - **AI Discovery:** `/llms.txt` · `/openapi.json` · `/.well-known/ai-plugin.json`
 - **Brand Assets:** [public/nexarail-logo.svg](public/nexarail-logo.svg) · [public/nexarail-mark.jpg](public/nexarail-mark.jpg) · [app/icon.svg](app/icon.svg)
 - **Protocol:** `x402-nexa-0conf` (<1s Rostrum 0-conf verification + permanent `txid`/`txidem` replay guard)

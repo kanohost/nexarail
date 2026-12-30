@@ -57,7 +57,7 @@ export async function extractWebToMarkdown(
     redirect: "follow",
     headers: {
       Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-      "User-Agent": "NexaPulse-AIReader/3.0 (+https://nexapulse.kanohost.com)",
+      "User-Agent": "NexaPulse-AIReader/3.0 (+https://nexarail.kanohost.uk)",
     },
     signal: AbortSignal.timeout(7000),
     cache: "no-store",

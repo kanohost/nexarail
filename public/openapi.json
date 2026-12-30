@@ -7,7 +7,7 @@
   },
   "servers": [
     { "url": "https://nexarail.com", "description": "NexaRail Production" },
-    { "url": "https://nexapulse.kanohost.com", "description": "Preview Alias" }
+    { "url": "https://nexarail.kanohost.uk", "description": "Preview Alias" }
   ],
   "paths": {
     "/api/v1/data": { "get": { "summary": "Full global NexaRail intelligence snapshot", "parameters": [{ "name": "X-Payment-TxId", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } }], "responses": { "200": { "description": "Full JSON snapshot." }, "402": { "description": "Payment Required." }, "409": { "description": "Replay rejected." } } } },

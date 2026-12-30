@@ -19,7 +19,7 @@ import WebSocket from "ws";
 import { Address, PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";
 
 const GATEWAY_BASE = (
-  process.env.NEXAPULSE_URL || "https://nexapulse.kanohost.com"
+  process.env.NEXAPULSE_URL || "https://nexarail.kanohost.uk"
 ).replace(/\/+$/, "");
 const ROSTRUM_WSS =
   process.env.NEXA_ROSTRUM_WSS || "wss://electrum.nexa.org:20004";

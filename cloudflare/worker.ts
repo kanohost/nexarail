@@ -244,7 +244,7 @@ async function fetchCoinGeckoGlobal(): Promise<NexaMarketStats | null> {
       {
         headers: {
           Accept: "application/json",
-          "User-Agent": "NexaPulse/2.0 (+https://nexapulse.kanohost.com)",
+          "User-Agent": "NexaPulse/2.0 (+https://nexarail.kanohost.uk)",
         },
         signal: AbortSignal.timeout(5000),
       }
@@ -880,7 +880,7 @@ function getInvoice(env: Env, spotPriceUsd = DEFAULT_SPOT_USD): PaymentInvoice {
   const sats = useDynamic
     ? BigInt(amountNexa) * 100n
     : UnitUtils.parseNEXA(amountNexa);
-  const baseUrl = (env.NEXT_PUBLIC_BASE_URL || "https://nexapulse.kanohost.com").replace(/\/+$/, "");
+  const baseUrl = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
 
   return {
     chain: "nexa",
@@ -1179,7 +1179,7 @@ async function verifyPayment(
 // Global AI Discovery Files (llms.txt, openapi.json, ai-plugin.json)
 // ============================================================================
 function buildLlmsTxt(env: Env, spotPriceUsd: number): string {
-  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexapulse.kanohost.com").replace(/\/+$/, "");
+  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
   const inv = getInvoice(env, spotPriceUsd);
   return `# NexaPulse — Global Nexa Intelligence & HTTP 402 AI Micropayment Gateway
 
@@ -1212,7 +1212,7 @@ function buildLlmsTxt(env: Env, spotPriceUsd: number): string {
 }
 
 function buildOpenApi(env: Env, spotPriceUsd: number) {
-  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexapulse.kanohost.com").replace(/\/+$/, "");
+  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
   const inv = getInvoice(env, spotPriceUsd);
   const txidParam = {
     name: "X-Payment-TxId",
@@ -1250,7 +1250,7 @@ function buildOpenApi(env: Env, spotPriceUsd: number) {
 }
 
 function buildAiPlugin(env: Env, spotPriceUsd: number) {
-  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexapulse.kanohost.com").replace(/\/+$/, "");
+  const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
   const inv = getInvoice(env, spotPriceUsd);
   return {
     schema_version: "v1",

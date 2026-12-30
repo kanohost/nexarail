@@ -1,6 +1,6 @@
 # Custom Domain & Pricing Strategy Guide — NexaPulse
 
-## 1. Switching from `nexapulse.kanohost.com` to Your Own Domain (2 Minutes)
+## 1. Switching from `nexarail.kanohost.uk` to Your Own Domain (2 Minutes)
 
 ### Option A: Cloudflare Workers + D1 (Recommended — $0 Free Tier)
 Once you register your domain (e.g., `nexapulse.io` or `nexapulse.xyz`) and add its nameservers to your Cloudflare account:

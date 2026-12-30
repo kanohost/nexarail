@@ -102,7 +102,7 @@ async function fetchCoinPaprikaMarket(): Promise<NexaMarketStats | null> {
       {
         headers: {
           Accept: "application/json",
-          "User-Agent": "NexaPulse/2.0 (+https://nexapulse.kanohost.com)",
+          "User-Agent": "NexaPulse/2.0 (+https://nexarail.kanohost.uk)",
         },
         signal: AbortSignal.timeout(5000),
         cache: "no-store",
@@ -146,7 +146,7 @@ async function fetchCoinGeckoMarket(): Promise<NexaMarketStats | null> {
     "https://api.coingecko.com/api/v3/simple/price?ids=nexacoin&vs_currencies=usd,btc&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true";
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "User-Agent": "NexaPulse/2.0 (+https://nexapulse.kanohost.com)",
+    "User-Agent": "NexaPulse/2.0 (+https://nexarail.kanohost.uk)",
   };
   if (process.env.COINGECKO_API_KEY?.trim()) {
     headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY.trim();

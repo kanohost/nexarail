@@ -22,7 +22,7 @@ export function AgentCodeSnippets({ invoice }: AgentCodeSnippetsProps) {
         code: `import { PrivateKey, TransactionBuilder, UnitUtils } from "libnexa-ts";
 import WebSocket from "ws";
 
-const GATEWAY_URL = "https://nexapulse.kanohost.com/api/v1/mempool";
+const GATEWAY_URL = "https://nexarail.kanohost.uk/api/v1/mempool";
 const ROSTRUM_WSS = "wss://electrum.nexa.org:20004";
 
 async function broadcastRawTx(rawHex: string): Promise<string> {
@@ -82,7 +82,7 @@ export async function fetchPaidNexaIntel(agentWif: string, utxo: {
         label: "cURL 402",
         lang: "bash",
         code: `# 1. Probe any paid NexaPulse v3 endpoint to get the HTTP 402 invoice
-curl -i https://nexapulse.kanohost.com/api/v1/arbitrage
+curl -i https://nexarail.kanohost.uk/api/v1/arbitrage
 
 # Paid endpoints (all x402-nexa-0conf, 0-conf accepted):
 #   GET  /api/v1/data                 (full global snapshot)
@@ -98,14 +98,14 @@ curl -i https://nexapulse.kanohost.com/api/v1/arbitrage
 #    ${invoice.recipient_address}
 
 # 3. Retry immediately with the broadcast txid/txidem (<1s):
-curl -s "https://nexapulse.kanohost.com/api/v1/extract?url=https://nexa.org" \\
+curl -s "https://nexarail.kanohost.uk/api/v1/extract?url=https://nexa.org" \\
   -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" | jq .`,
       },
       webhook: {
         label: "Webhook POST",
         lang: "bash",
         code: `# Subscribe an HTTPS endpoint to live Nexa whale & token alerts (x402-gated)
-curl -X POST https://nexapulse.kanohost.com/api/v1/webhooks \\
+curl -X POST https://nexarail.kanohost.uk/api/v1/webhooks \\
   -H "Content-Type: application/json" \\
   -H "X-Payment-TxId: <YOUR_64_CHAR_NEXA_TXID>" \\
   -d '{
@@ -116,7 +116,7 @@ curl -X POST https://nexapulse.kanohost.com/api/v1/webhooks \\
   }' | jq .
 
 # Inspect public webhook schema & active subscriber count (free)
-curl -s https://nexapulse.kanohost.com/api/v1/webhooks | jq .`,
+curl -s https://nexarail.kanohost.uk/api/v1/webhooks | jq .`,
       },
       mcp: {
         label: "MCP Server",
@@ -128,7 +128,7 @@ curl -s https://nexapulse.kanohost.com/api/v1/webhooks | jq .`,
       "command": "node",
       "args": ["/path/to/nexapulse/mcp/nexapulse-mcp.mjs"],
       "env": {
-        "NEXAPULSE_URL": "https://nexapulse.kanohost.com",
+        "NEXAPULSE_URL": "https://nexarail.kanohost.uk",
         "NEXA_AGENT_WIF": ""
       }
     }
@@ -136,9 +136,9 @@ curl -s https://nexapulse.kanohost.com/api/v1/webhooks | jq .`,
 }
 
 // Machine-readable AI discovery endpoints:
-// - https://nexapulse.kanohost.com/llms.txt
-// - https://nexapulse.kanohost.com/openapi.json
-// - https://nexapulse.kanohost.com/.well-known/ai-plugin.json`,
+// - https://nexarail.kanohost.uk/llms.txt
+// - https://nexarail.kanohost.uk/openapi.json
+// - https://nexarail.kanohost.uk/.well-known/ai-plugin.json`,
       },
     };
 
