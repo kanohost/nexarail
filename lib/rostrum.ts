@@ -145,6 +145,10 @@ async function executeOnServer<T>(
     ws.on("message", (rawData: WebSocket.RawData) => {
       if (settled) return;
       const text = rawData.toString("utf8");
+      if (text.length > 4_194_304) {
+        fail(new Error(`Rostrum response exceeded 4 MB buffer cap (${serverUrl})`));
+        return;
+      }
       const lines = text.split("\n").filter((l) => l.trim().length > 0);
 
       for (const line of lines) {

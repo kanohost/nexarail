@@ -5,11 +5,13 @@ import { isValidNexaCashAddr } from "@/lib/facilitator";
 import {
   buildPaymentInvoice,
   buildX402V2PaymentResponse,
+  createPaymentRequiredResponse,
   encodeX402Header,
+  extractPaymentSignature,
   getNexa402Config,
   verifyNexa402Payment,
 } from "@/lib/nexa402";
-import { validateWebhookUrl } from "@/lib/webhooks";
+import { readJsonBody, validateWebhookUrl } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 
@@ -84,17 +86,32 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const snapshot = await getNexaPulseSnapshot();
-  const config = getNexa402Config(snapshot.market.priceUsd);
+  const config = getNexa402Config(snapshot.market.priceUsd, "/api/v1/bazaar");
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
+  const parsed = await readJsonBody(req, 32_768);
+  if (parsed.kind === "too_large") {
+    return NextResponse.json(
+      { error: "payload_too_large", message: "Request body exceeds 32 KB limit." },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (parsed.kind === "empty") {
+    const cred = extractPaymentSignature(req);
+    if (!cred.txid && !cred.sessionToken) {
+      return createPaymentRequiredResponse({ config, endpointPath: "/api/v1/bazaar" });
+    }
     return NextResponse.json(
       { error: "invalid_json", message: "Request body must be valid JSON." },
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
+  if (parsed.kind === "invalid") {
+    return NextResponse.json(
+      { error: "invalid_json", message: "Request body must be valid JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const body = parsed.data;
 
   const slug = String(body.slug ?? "").trim().toLowerCase();
   if (!SLUG_REGEX.test(slug) || RESERVED_SLUGS.has(slug)) {
@@ -116,7 +133,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const targetCheck = validateWebhookUrl(String(body.target_url ?? ""));
+  const targetCheck = validateWebhookUrl(String(body.target_url ?? ""), req.nextUrl.hostname);
   if (!targetCheck.ok) {
     return NextResponse.json(
       { error: "invalid_target_url", message: targetCheck.error },
@@ -124,8 +141,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const merchantAddr = String(body.merchant_address ?? "").trim().toLowerCase();
-  if (!isValidNexaCashAddr(merchantAddr)) {
+  const merchantAddrRaw = String(body.merchant_address ?? "").trim();
+  if (!isValidNexaCashAddr(merchantAddrRaw)) {
     return NextResponse.json(
       {
         error: "invalid_merchant_address",
@@ -134,6 +151,7 @@ export async function POST(req: NextRequest) {
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
+  const merchantAddr = merchantAddrRaw.toLowerCase();
 
   const priceNexa = Number(body.price_nexa);
   if (!Number.isFinite(priceNexa) || priceNexa < 10 || priceNexa > 100_000_000) {

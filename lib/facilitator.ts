@@ -21,11 +21,18 @@ function bareAddr(addr: string): string {
 
 export function isValidNexaCashAddr(addr: string): boolean {
   const clean = addr.trim();
+  if (!clean || (clean !== clean.toLowerCase() && clean !== clean.toUpperCase())) {
+    return false;
+  }
+  const net: "mainnet" | "testnet" =
+    process.env.NEXA_NETWORK?.trim().toLowerCase() === "testnet"
+      ? "testnet"
+      : "mainnet";
   if (!NEXA_ADDR_REGEX.test(clean)) return false;
   try {
-    return Address.isValid(clean);
+    return Address.isValid(clean, net);
   } catch {
-    return true;
+    return false;
   }
 }
 

@@ -27,9 +27,10 @@ function stripTags(html: string): string {
 }
 
 export function validateExtractUrl(
-  rawUrl: string
+  rawUrl: string,
+  selfHost = ""
 ): { ok: true; url: string } | { ok: false; error: string } {
-  const baseCheck = validateWebhookUrl(rawUrl);
+  const baseCheck = validateWebhookUrl(rawUrl, selfHost);
   if (!baseCheck.ok) {
     return {
       ok: false,
@@ -40,10 +41,11 @@ export function validateExtractUrl(
 }
 
 export async function extractWebToMarkdown(
-  rawUrl: string
+  rawUrl: string,
+  selfHost = ""
 ): Promise<WebExtractResult> {
   const start = performance.now();
-  const check = validateExtractUrl(rawUrl);
+  const check = validateExtractUrl(rawUrl, selfHost);
   if (!check.ok) {
     throw new Error(check.error);
   }
@@ -59,7 +61,8 @@ export async function extractWebToMarkdown(
       signal: AbortSignal.timeout(7000),
       cache: "no-store",
     },
-    3
+    3,
+    selfHost
   );
 
   if (!res.ok) {

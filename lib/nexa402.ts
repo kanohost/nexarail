@@ -534,6 +534,7 @@ export async function verifyNexa402Payment(
           verification_ms: Number((performance.now() - startMs).toFixed(2)),
           verified_at: new Date().toISOString(),
           session_prefix: consumed.session.tokenPrefix,
+          credits_charged: config.creditCost,
           credits_remaining: consumed.session.creditsRemaining,
           credits_total: consumed.session.creditsTotal,
           session_expires_at: consumed.session.expiresAt,

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Address } from "libnexa-ts";
 import { getNexaPulseSnapshot } from "@/lib/aggregator";
-import { verifyNexa402Payment } from "@/lib/nexa402";
+import { refundSessionCredit } from "@/lib/db";
+import { extractPaymentSignature, hashSessionToken, verifyNexa402Payment } from "@/lib/nexa402";
 import { fetchRostrumAddressIntel } from "@/lib/rostrum";
 import type { NexaAddressIntel } from "@/lib/types";
 
@@ -102,6 +103,15 @@ export async function GET(
       }
     );
   } catch (err) {
+    if (verification.receipt.mode === "prepaid_session") {
+      const tok = extractPaymentSignature(req).sessionToken;
+      if (tok) {
+        await refundSessionCredit(
+          hashSessionToken(tok),
+          verification.receipt.credits_charged ?? 1
+        );
+      }
+    }
     return NextResponse.json(
       {
         error: "rostrum_address_query_failed",

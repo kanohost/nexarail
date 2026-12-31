@@ -225,6 +225,7 @@ export interface PaymentVerificationReceipt {
   verified_at: string;
   demo_mode?: boolean;
   session_prefix?: string;
+  credits_charged?: number;
   credits_remaining?: number;
   credits_total?: number;
   session_expires_at?: string;
@@ -271,6 +272,7 @@ export interface WebhookSubscriptionRecord {
   createdAt: string;
   lastTriggeredAt?: string | null;
   lastTriggeredTxid?: string | null;
+  failCount?: number;
   status: "active" | "paused";
 }
 

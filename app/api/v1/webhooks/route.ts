@@ -5,11 +5,13 @@ import { createWebhookSubscription, getGatewayStats } from "@/lib/db";
 import {
   buildPaymentInvoice,
   buildX402V2PaymentResponse,
+  createPaymentRequiredResponse,
   encodeX402Header,
+  extractPaymentSignature,
   getNexa402Config,
   verifyNexa402Payment,
 } from "@/lib/nexa402";
-import { validateWebhookUrl } from "@/lib/webhooks";
+import { readJsonBody, validateWebhookUrl } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,18 +45,35 @@ export async function GET(): Promise<NextResponse> {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
+  const parsed = await readJsonBody(req, 32_768);
+  if (parsed.kind === "too_large") {
+    return NextResponse.json(
+      { error: "payload_too_large", message: "Request body exceeds 32 KB limit." },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (parsed.kind === "empty") {
+    const cred = extractPaymentSignature(req);
+    if (!cred.txid && !cred.sessionToken) {
+      const snapshot = await getNexaPulseSnapshot();
+      const config = getNexa402Config(snapshot.market.priceUsd, "/api/v1/webhooks");
+      return createPaymentRequiredResponse({ config, endpointPath: "/api/v1/webhooks" });
+    }
     return NextResponse.json(
       { error: "invalid_json", message: "Request body must be valid JSON." },
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
+  if (parsed.kind === "invalid") {
+    return NextResponse.json(
+      { error: "invalid_json", message: "Request body must be valid JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const body = parsed.data;
 
   const rawUrl = typeof body.url === "string" ? body.url : "";
-  const urlCheck = validateWebhookUrl(rawUrl);
+  const urlCheck = validateWebhookUrl(rawUrl, req.nextUrl.hostname);
   if (!urlCheck.ok) {
     return NextResponse.json(
       { error: "invalid_webhook_url", message: urlCheck.error },

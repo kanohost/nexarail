@@ -101,7 +101,8 @@ async function initializeSchema(client: Client): Promise<void> {
         created_at TEXT NOT NULL,
         last_triggered_at TEXT,
         last_triggered_txid TEXT,
-        status TEXT NOT NULL DEFAULT 'active'
+        status TEXT NOT NULL DEFAULT 'active',
+        fail_count INTEGER NOT NULL DEFAULT 0
       )`,
       `CREATE TABLE IF NOT EXISTS session_passes (
         token_hash TEXT PRIMARY KEY,
@@ -165,6 +166,14 @@ async function initializeSchema(client: Client): Promise<void> {
     ],
     "write"
   );
+
+  try {
+    await client.execute(
+      `ALTER TABLE webhook_subscriptions ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0`
+    );
+  } catch {
+    // Column already exists on migrated databases
+  }
 }
 
 /**
@@ -278,8 +287,12 @@ export async function listActiveWebhookSubscriptions(): Promise<
   try {
     const client = await getClient();
     const res = await client.execute(
-      `SELECT id, url, label, min_amount_nexa, event_type, payment_txid, created_at, last_triggered_at, last_triggered_txid, status
-       FROM webhook_subscriptions WHERE status = 'active' LIMIT 50`
+      `SELECT id, url, label, min_amount_nexa, event_type, payment_txid, created_at,
+              last_triggered_at, last_triggered_txid, status, COALESCE(fail_count, 0) AS fail_count
+       FROM webhook_subscriptions
+       WHERE status = 'active'
+       ORDER BY created_at DESC
+       LIMIT 25`
     );
     return res.rows.map((r) => ({
       id: String(r.id),
@@ -294,6 +307,7 @@ export async function listActiveWebhookSubscriptions(): Promise<
       createdAt: String(r.created_at),
       lastTriggeredAt: r.last_triggered_at ? String(r.last_triggered_at) : null,
       lastTriggeredTxid: r.last_triggered_txid ? String(r.last_triggered_txid) : null,
+      failCount: Number(r.fail_count ?? 0),
       status: r.status === "paused" ? "paused" : "active",
     }));
   } catch {
@@ -301,12 +315,37 @@ export async function listActiveWebhookSubscriptions(): Promise<
   }
 }
 
-export async function markWebhookTriggered(id: string, txid: string): Promise<void> {
+export async function markWebhookTriggered(
+  id: string,
+  txid: string,
+  eventTimestampIso?: string
+): Promise<void> {
   try {
     const client = await getClient();
+    const trigIso = new Date(
+      Math.max(Date.now(), eventTimestampIso ? Date.parse(eventTimestampIso) || 0 : 0)
+    ).toISOString();
     await client.execute({
-      sql: `UPDATE webhook_subscriptions SET last_triggered_at = ?, last_triggered_txid = ? WHERE id = ?`,
-      args: [new Date().toISOString(), txid, id],
+      sql: `UPDATE webhook_subscriptions
+            SET last_triggered_at = ?, last_triggered_txid = ?, fail_count = 0
+            WHERE id = ?`,
+      args: [trigIso, txid, id],
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function recordWebhookFailure(id: string, currentFailCount = 0): Promise<void> {
+  try {
+    const client = await getClient();
+    const nextFail = currentFailCount + 1;
+    await client.execute({
+      sql: `UPDATE webhook_subscriptions
+            SET fail_count = ?,
+                status = CASE WHEN ? >= 10 THEN 'paused' ELSE status END
+            WHERE id = ?`,
+      args: [nextFail, nextFail, id],
     });
   } catch {
     // Non-fatal
@@ -431,6 +470,25 @@ export async function consumeSessionCredit(
   if (!session) return { ok: false, reason: "not_found" };
   if (session.expiresAt <= nowIso) return { ok: false, reason: "expired" };
   return { ok: false, reason: "exhausted" };
+}
+
+export async function refundSessionCredit(
+  tokenHash: string,
+  creditCost = 1
+): Promise<boolean> {
+  try {
+    const client = await getClient();
+    const cost = Math.max(1, Math.round(creditCost));
+    const upd = await client.execute({
+      sql: `UPDATE session_passes
+            SET credits_remaining = MIN(credits_total, credits_remaining + ?)
+            WHERE token_hash = ?`,
+      args: [cost, tokenHash],
+    });
+    return (upd.rowsAffected ?? 0) > 0;
+  } catch {
+    return false;
+  }
 }
 
 export async function isFacilitatorTxSettled(

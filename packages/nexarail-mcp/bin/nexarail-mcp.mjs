@@ -339,7 +339,10 @@ async function handleToolCall(name, args = {}) {
       typeof args.endpoint === "string" && SAFE_ENDPOINT_RE.test(args.endpoint)
         ? args.endpoint
         : "/api/v1/data";
-    const method = ep === "/api/v1/sessions" || ep === "/api/v1/webhooks" ? "POST" : "GET";
+    const method =
+      ep === "/api/v1/sessions" || ep === "/api/v1/webhooks" || ep === "/api/v1/bazaar"
+        ? "POST"
+        : "GET";
     return callGateway(ep, { method });
   }
 

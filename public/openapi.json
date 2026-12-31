@@ -433,6 +433,165 @@
         }
       }
     },
+    "/api/v1/facilitator/supported": {
+      "get": {
+        "summary": "Zero-fee Nexa x402 v2 Facilitator metadata & supported schemes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/facilitator/verify": {
+      "post": {
+        "summary": "Free read-only 0-conf Nexa payment verification for any payTo CashAddr",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["txid", "payTo"],
+                "properties": {
+                  "txid": { "type": "string" },
+                  "payTo": { "type": "string" },
+                  "minAmountNexa": { "type": "number" },
+                  "minAmountSatoshis": { "type": "integer" },
+                  "resource": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Valid 0-conf or confirmed payment" },
+          "400": { "description": "Invalid txid, payTo CashAddr, or JSON" },
+          "402": { "description": "Payment not found or insufficient" },
+          "409": { "description": "Already settled" },
+          "503": { "description": "Rostrum unavailable" }
+        }
+      }
+    },
+    "/api/v1/facilitator/settle": {
+      "post": {
+        "summary": "0-conf Nexa payment verification with per-merchant replay lock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["txid", "payTo"],
+                "properties": {
+                  "txid": { "type": "string" },
+                  "payTo": { "type": "string" },
+                  "minAmountNexa": { "type": "number" },
+                  "minAmountSatoshis": { "type": "integer" },
+                  "resource": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Payment verified and settled (includes PAYMENT-RESPONSE header)" },
+          "400": { "description": "Invalid txid, payTo CashAddr, or JSON" },
+          "402": { "description": "Payment not found or insufficient" },
+          "409": { "description": "Already settled" },
+          "503": { "description": "Rostrum unavailable" }
+        }
+      }
+    },
+    "/api/v1/bazaar": {
+      "get": {
+        "summary": "List built-in and community seller-direct x402 paywall routes",
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      },
+      "post": {
+        "summary": "List a public HTTPS API/URL behind a seller-direct NEXA x402 paywall (/p/{slug})",
+        "parameters": [
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "X-NexaRail-Session",
+            "in": "header",
+            "required": false,
+            "description": "Prepaid session pass (nr_sess_...) for <20ms API calls",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "201": { "description": "Route listed (includes PAYMENT-RESPONSE header)" },
+          "400": { "description": "Invalid slug, target_url, merchant_address, or price_nexa" },
+          "402": { "description": "Payment Required (x402 v2 PAYMENT-REQUIRED + x402-nexa-0conf)" },
+          "409": { "description": "Slug taken or txid replay rejected" }
+        }
+      }
+    },
+    "/p/{slug}": {
+      "get": {
+        "summary": "Call a seller-direct Bazaar x402 paywalled endpoint (100% paid to seller CashAddr)",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "X-Payment-TxId",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+          },
+          {
+            "name": "PAYMENT-SIGNATURE",
+            "in": "header",
+            "required": false,
+            "description": "Standard x402 v2 base64 payment payload or raw txid",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Proxied seller response (sandboxed CSP)" },
+          "402": { "description": "Payment Required (direct seller CashAddr invoice)" },
+          "404": { "description": "Route not found" },
+          "409": { "description": "Replay rejected" }
+        }
+      }
+    },
+    "/api/qr": {
+      "get": {
+        "summary": "Generate SVG QR code for Nexa BIP-21 payment URI",
+        "parameters": [
+          {
+            "name": "uri",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "SVG QR code image" },
+          "400": { "description": "Invalid Nexa URI" },
+          "429": { "description": "Rate limited" }
+        }
+      }
+    },
     "/api/public/stats": {
       "get": {
         "summary": "Free cached snapshot",

@@ -4,19 +4,25 @@ import {
   verifyAndOptionallySettle,
 } from "@/lib/facilitator";
 import { encodeX402Header } from "@/lib/nexa402";
+import { readJsonBody } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
+  const parsed = await readJsonBody(req, 32_768);
+  if (parsed.kind === "too_large") {
+    return NextResponse.json(
+      { valid: false, isValid: false, settled: false, error: "payload_too_large", reason: "Body exceeds 32 KB limit." },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (parsed.kind !== "ok") {
     return NextResponse.json(
       { valid: false, isValid: false, settled: false, error: "invalid_json", reason: "Body must be valid JSON." },
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
+  const body = parsed.data;
 
   const rawTx =
     (typeof body.txid === "string" && body.txid) ||

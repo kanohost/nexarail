@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getNexaPulseSnapshot } from "@/lib/aggregator";
+import { refundSessionCredit } from "@/lib/db";
 import { extractWebToMarkdown, validateExtractUrl } from "@/lib/extract";
-import { verifyNexa402Payment } from "@/lib/nexa402";
+import { extractPaymentSignature, hashSessionToken, verifyNexa402Payment } from "@/lib/nexa402";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const rawUrl = req.nextUrl.searchParams.get("url")?.trim() ?? "";
+  const selfHost = req.nextUrl.hostname;
 
   if (!rawUrl) {
     return NextResponse.json(
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const urlCheck = validateExtractUrl(rawUrl);
+  const urlCheck = validateExtractUrl(rawUrl, selfHost);
   if (!urlCheck.ok) {
     return NextResponse.json(
       { error: "invalid_target_url", message: urlCheck.error },
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const extracted = await extractWebToMarkdown(urlCheck.url);
+    const extracted = await extractWebToMarkdown(urlCheck.url, selfHost);
     return NextResponse.json(
       {
         status: "ok",
@@ -59,6 +61,15 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       }
     );
   } catch (err) {
+    if (verification.receipt.mode === "prepaid_session") {
+      const tok = extractPaymentSignature(req).sessionToken;
+      if (tok) {
+        await refundSessionCredit(
+          hashSessionToken(tok),
+          verification.receipt.credits_charged ?? 1
+        );
+      }
+    }
     return NextResponse.json(
       {
         error: "extract_failed",

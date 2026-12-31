@@ -11,7 +11,7 @@
     "type": "openapi",
     "url": "https://nexarail.kanohost.uk/openapi.json"
   },
-  "logo_url": "https://nexarail.com/nexarail-mark.jpg",
+  "logo_url": "https://nexarail.kanohost.uk/favicon.ico",
   "contact_email": "hello@nexarail.com",
   "legal_info_url": "https://github.com/kanohost/nexarail",
   "payment": {

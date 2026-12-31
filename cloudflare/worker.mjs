@@ -8,7 +8,6 @@ const DEFAULT_SPOT_USD = 0.000000314;
 const TRUE_WHALE_MIN_NEXA = 99000000;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="8" fill="#111113"/><path d="M12.5 50V29.5C12.5 16.5 26 14 32.5 23L41 34.8C43.2 37.8 45.5 36.8 45.5 33.2V19" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><path d="M20.5 50V30.5C20.5 24.5 25 23.8 28 28L37 40.5C42.5 48.2 53 45.8 53 34.5V23.5" stroke="#F4F2EC" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round"/><circle cx="53" cy="14.5" r="4.2" fill="#D9381E"/></svg>';
-const FAVICON_URI = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
 
 const ROSTRUM_NODES = [
   { hostname: "electrum.nexa.org", port: 20002 },
@@ -17,6 +16,9 @@ const ROSTRUM_NODES = [
 
 const BLOCKED_HOSTS = [
   /^localhost$/i, /\.localhost$/i, /\.local$/i, /\.internal$/i, /\.arpa$/i, /\.home$/i, /\.lan$/i,
+  /(^|\.)nexarail\.com$/i, /(^|\.)kanohost\.uk$/i, /(^|\.)kanohost\.com$/i, /\.workers\.dev$/i,
+  /\.nip\.io$/i, /\.sslip\.io$/i, /\.xip\.io$/i, /(^|\.)localtest\.me$/i, /(^|\.)lvh\.me$/i,
+  /(^|\.)vcap\.me$/i, /(^|\.)traefik\.me$/i,
   /^127\./, /^10\./, /^192\.168\./, /^169\.254\./, /^0\./,
   /^172\.(1[6-9]|2\d|3[0-1])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
   /^192\.0\.0\./, /^198\.1[89]\./, /^(22[4-9]|2[3-5]\d)\./, /^\[?::1\]?$/
@@ -43,6 +45,7 @@ async function execRostrum(node, calls, timeoutMs = 7000) {
       const { value, done } = await reader.read();
       if (done) throw new Error("Rostrum closed early");
       buf += dec.decode(value, { stream: true });
+      if (buf.length > 4194304) throw new Error("Rostrum response exceeded 4 MB buffer cap");
       let idx = buf.indexOf("\n");
       while (idx !== -1) {
         const line = buf.slice(0, idx).trim();
@@ -97,7 +100,7 @@ function safeDecode(str) {
   try { return decodeURIComponent(str); } catch { return null; }
 }
 
-function validateHookUrl(raw) {
+function validateHookUrl(raw, selfHost = "") {
   let u; try { u = new URL(String(raw || "").trim()); } catch { return { ok: false, error: "Invalid URL format. Use https://." }; }
   if (u.protocol !== "https:") return { ok: false, error: "URL must use HTTPS." };
   if (u.username || u.password) return { ok: false, error: "URL credentials are not allowed." };
@@ -106,14 +109,17 @@ function validateHookUrl(raw) {
   if (!host || !host.includes(".") || host.includes(":") || host.startsWith("[")) {
     return { ok: false, error: "Public domain or IPv4 HTTPS host required (raw IPv6 and single-label hosts blocked)." };
   }
+  if (selfHost && host === String(selfHost).toLowerCase().replace(/\.+$/, "")) {
+    return { ok: false, error: "Self-referential gateway URLs are not permitted." };
+  }
   if (BLOCKED_HOSTS.some((r) => r.test(host))) return { ok: false, error: "Private, loopback, or reserved hosts are blocked." };
   return { ok: true, url: u.toString() };
 }
 
-async function safeFetch(rawUrl, init = {}, maxRedirects = 3) {
+async function safeFetch(rawUrl, init = {}, maxRedirects = 3, selfHost = "") {
   let cur = rawUrl;
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const chk = validateHookUrl(cur);
+    const chk = validateHookUrl(cur, selfHost);
     if (!chk.ok) throw new Error(hop === 0 ? chk.error : "Redirected to a disallowed host.");
     const res = await fetch(chk.url, { ...init, redirect: "manual" });
     if (res.status >= 300 && res.status < 400) {
@@ -128,6 +134,25 @@ async function safeFetch(rawUrl, init = {}, maxRedirects = 3) {
     return { res, finalUrl: chk.url };
   }
   throw new Error("Too many upstream redirects.");
+}
+
+async function readJsonBody(req, maxBytes = 32768) {
+  let bytes;
+  try {
+    bytes = await readCappedBytes(req, maxBytes);
+  } catch (e) {
+    if (e instanceof Error && e.message === "UPSTREAM_TOO_LARGE") return { kind: "too_large" };
+    return { kind: "invalid" };
+  }
+  const text = new TextDecoder().decode(bytes).trim();
+  if (!text) return { kind: "empty" };
+  try {
+    const data = JSON.parse(text);
+    if (data && typeof data === "object" && !Array.isArray(data)) return { kind: "ok", data };
+    return { kind: "invalid" };
+  } catch {
+    return { kind: "invalid" };
+  }
 }
 
 async function readCappedBytes(res, maxBytes) {
@@ -388,14 +413,14 @@ function decodeEnt(s) {
 }
 function stripHtml(s) { return decodeEnt(String(s).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(); }
 
-async function extractMarkdown(rawUrl) {
+async function extractMarkdown(rawUrl, selfHost = "") {
   const t0 = performance.now();
-  const chk = validateHookUrl(rawUrl);
+  const chk = validateHookUrl(rawUrl, selfHost);
   if (!chk.ok) throw new Error(chk.error);
   const { res: r, finalUrl } = await safeFetch(chk.url, {
     headers: { Accept: "text/html,text/plain;q=0.9,*/*;q=0.8", "User-Agent": "NexaRail-AIReader/3.0 (+https://nexarail.kanohost.uk)" },
     signal: AbortSignal.timeout(6500),
-  }, 3);
+  }, 3, selfHost);
   if (!r.ok) throw new Error("Upstream returned HTTP " + r.status);
   let html;
   try {
@@ -544,25 +569,38 @@ async function fetchFresh(ttlMs, env = null) {
 
 async function dispatchHooks(env, snap) {
   try {
-    const res = await env.DB.prepare("SELECT id, url, min_amount_nexa, event_type, last_triggered_txid FROM webhook_subscriptions WHERE status = 'active' LIMIT 50").all();
+    const res = await env.DB.prepare("SELECT id, url, min_amount_nexa, event_type, created_at, last_triggered_at, last_triggered_txid, COALESCE(fail_count, 0) AS fail_count FROM webhook_subscriptions WHERE status = 'active' ORDER BY created_at DESC LIMIT 25").all();
     const subs = res.results || [];
     if (!subs.length) return;
-    const liveWhales = snap.whales.filter((w) => w.isLiveOnChain);
+    const liveWhales = snap.whales.filter((w) => w.isLiveOnChain).sort((a, b) => String(b.timestampIso || "").localeCompare(String(a.timestampIso || "")));
+    const liveTokens = (snap.tokens?.items || []).slice().sort((a, b) => String(b.timestampIso || "").localeCompare(String(a.timestampIso || "")));
     await Promise.allSettled(subs.map(async (row) => {
       const chk = validateHookUrl(row.url); if (!chk.ok) return;
       const ev = String(row.event_type || "whale_alert"), minA = Number(row.min_amount_nexa || 1000000), last = row.last_triggered_txid || null;
-      let evName = null, evTx = null, payload = null;
+      const watermark = String(row.last_triggered_at || row.created_at || "");
+      let evName = null, evTx = null, evTs = "", payload = null;
       if (ev === "whale_alert" || ev === "all") {
-        const m = liveWhales.find((w) => w.amountNexa >= minA && w.txid !== last);
-        if (m) { evName = "whale_alert"; evTx = m.txid; payload = { event: evName, subscription_id: row.id, txid: m.txid, amount_nexa: m.amountNexa, amount_usd: m.amountUsd, confirmations: m.confirmations, explorer_url: "https://explorer.nexa.org/tx/" + m.txid, timestamp: m.timestampIso }; }
+        const m = liveWhales.find((w) => w.amountNexa >= minA && w.txid !== last && String(w.timestampIso || "") > watermark);
+        if (m) { evName = "whale_alert"; evTx = m.txid; evTs = String(m.timestampIso || ""); payload = { event: evName, subscription_id: row.id, txid: m.txid, amount_nexa: m.amountNexa, amount_usd: m.amountUsd, confirmations: m.confirmations, explorer_url: "https://explorer.nexa.org/tx/" + m.txid, timestamp: m.timestampIso }; }
       }
       if (!payload && (ev === "token_activity" || ev === "all")) {
-        const t = snap.tokens.items.find((x) => x.txid !== last);
-        if (t) { evName = "token_activity"; evTx = t.txid; payload = { event: evName, subscription_id: row.id, txid: t.txid, token_id_hex: t.tokenIdHex, ticker: t.ticker, name: t.name, quantity: t.quantity, explorer_url: "https://explorer.nexa.org/tx/" + t.txid, timestamp: t.timestampIso }; }
+        const t = liveTokens.find((x) => x.txid !== last && String(x.timestampIso || "") > watermark);
+        if (t) { evName = "token_activity"; evTx = t.txid; evTs = String(t.timestampIso || ""); payload = { event: evName, subscription_id: row.id, txid: t.txid, token_id_hex: t.tokenIdHex, ticker: t.ticker, name: t.name, quantity: t.quantity, explorer_url: "https://explorer.nexa.org/tx/" + t.txid, timestamp: t.timestampIso }; }
       }
       if (!payload) return;
-      const dr = await fetch(chk.url, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json", "User-Agent": "NexaRail-Webhook/2.0", "X-NexaRail-Event": evName, "X-NexaRail-TxId": evTx }, body: JSON.stringify(payload), signal: AbortSignal.timeout(4500) });
-      if (dr.ok) await env.DB.prepare("UPDATE webhook_subscriptions SET last_triggered_at = ?, last_triggered_txid = ? WHERE id = ?").bind(new Date().toISOString(), evTx, row.id).run();
+      try {
+        const dr = await fetch(chk.url, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json", "User-Agent": "NexaRail-Webhook/2.0", "X-NexaRail-Event": evName, "X-NexaRail-TxId": evTx }, body: JSON.stringify(payload), signal: AbortSignal.timeout(4500) });
+        if (dr.ok) {
+          const trigIso = new Date(Math.max(Date.now(), Date.parse(evTs) || 0)).toISOString();
+          await env.DB.prepare("UPDATE webhook_subscriptions SET last_triggered_at = ?, last_triggered_txid = ?, fail_count = 0 WHERE id = ?").bind(trigIso, evTx, row.id).run();
+        } else {
+          const nf = Number(row.fail_count || 0) + 1;
+          await env.DB.prepare("UPDATE webhook_subscriptions SET fail_count = ?, status = CASE WHEN ? >= 10 THEN 'paused' ELSE status END WHERE id = ?").bind(nf, nf, row.id).run();
+        }
+      } catch {
+        const nf = Number(row.fail_count || 0) + 1;
+        await env.DB.prepare("UPDATE webhook_subscriptions SET fail_count = ?, status = CASE WHEN ? >= 10 THEN 'paused' ELSE status END WHERE id = ?").bind(nf, nf, row.id).run();
+      }
     }));
   } catch {}
 }
@@ -827,11 +865,26 @@ function build402(env, spotUsd, error = "payment_required", message, diagnostic,
 
 function bareAddr(a) { const l = String(a || "").trim().toLowerCase(); const i = l.indexOf(":"); return i >= 0 ? l.slice(i + 1) : l; }
 
+async function refundSessionIfNeeded(env, req, receipt) {
+  if (!receipt || receipt.mode !== "prepaid_session" || !(receipt.credits_charged > 0)) return 0;
+  try {
+    const cred = extractPayCred(req);
+    if (!cred.sessionToken) return 0;
+    const th = await sha256Hex(cred.sessionToken);
+    const upd = await env.DB.prepare("UPDATE session_passes SET credits_remaining = MIN(credits_total, credits_remaining + ?) WHERE token_hash = ?").bind(receipt.credits_charged, th).run();
+    return (upd.meta?.changes ?? 0) > 0 ? receipt.credits_charged : 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function verifyPay(req, env, ep, spotUsd, opts = {}) {
   const t0 = performance.now();
   const cred = extractPayCred(req);
 
   if (cred.sessionToken && !opts.requireOnChain) {
+    const srl = checkRateLimit(req, "sess", 240, 60000);
+    if (!srl.ok) return { ok: false, response: jsonRes({ error: "rate_limit_exceeded", message: "Session rate limit exceeded (240/min per IP)." }, 429, { "Cache-Control": "no-store", "Retry-After": String(srl.retryAfter), "X-RateLimit-Limit": String(srl.limit), "X-RateLimit-Remaining": "0" }) };
     const th = await sha256Hex(cred.sessionToken);
     const nowIso = new Date().toISOString();
     const tierInv = getInvoice(env, spotUsd, ep); const cost = tierInv.credit_cost || 1; const upd = await env.DB.prepare("UPDATE session_passes SET credits_remaining = credits_remaining - ?, last_used_at = ? WHERE token_hash = ? AND credits_remaining >= ? AND expires_at > ?").bind(cost, nowIso, th, cost, nowIso).run();
@@ -871,6 +924,8 @@ async function verifyPay(req, env, ep, spotUsd, opts = {}) {
   if (!HEX_64.test(norm)) return { ok: false, response: jsonRes({ error: "invalid_txid_format", message: "Payment transaction ID must be a 64-character hex Nexa txid or txidem (via X-Payment-TxId or x402 v2 PAYMENT-SIGNATURE)." }, 400, { "Cache-Control": "no-store" }) };
   const ex = await env.DB.prepare("SELECT txid FROM used_txids WHERE txid = ? OR txidem = ? LIMIT 1").bind(norm, norm).first();
   if (ex) return { ok: false, response: jsonRes({ error: "txid_already_used", message: "Replay rejected: this txid/txidem has already been redeemed.", txid: norm }, 409, { "Cache-Control": "no-store" }) };
+  const orl = checkRateLimit(req, "rostrum_pay", 30, 60000);
+  if (!orl.ok) return { ok: false, response: jsonRes({ error: "rate_limit_exceeded", message: "Too many on-chain verification attempts (30/min per IP). Use a Prepaid Session Pass for high-frequency calls." }, 429, { "Cache-Control": "no-store", "Retry-After": String(orl.retryAfter), "X-RateLimit-Limit": String(orl.limit), "X-RateLimit-Remaining": "0" }) };
   const inv = getInvoice(env, spotUsd, ep);
   const targetHex = String(env.MERCHANT_SCRIPT_HEX || "").toLowerCase();
   const targetCanon = env.MERCHANT_NEXA_ADDRESS.toLowerCase();
@@ -906,7 +961,39 @@ async function verifyPay(req, env, ep, spotUsd, opts = {}) {
 }
 
 
-const NEXA_ADDR_RE = /^(nexa|nexatest):[a-z0-9]{38,90}$/i;
+const CASHADDR_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const CASHADDR_MAP = new Map([...CASHADDR_CHARSET].map((c, i) => [c, i]));
+function cashAddrPolymod(values) {
+  const GEN = [0x98f2bc8e61n, 0x79b76d99e2n, 0xf33e5fb3c4n, 0xae2eabe2a8n, 0x1e4f43e470n];
+  let c = 1n;
+  for (const v of values) {
+    const c0 = c >> 35n;
+    c = ((c & 0x07ffffffffn) << 5n) ^ BigInt(v);
+    for (let i = 0; i < 5; i++) if ((c0 >> BigInt(i)) & 1n) c ^= GEN[i];
+  }
+  return c ^ 1n;
+}
+function isValidNexaAddr(raw, expectedNet = "mainnet") {
+  const s = String(raw || "").trim();
+  if (!s || (s !== s.toLowerCase() && s !== s.toUpperCase())) return false;
+  const lower = s.toLowerCase();
+  const colon = lower.indexOf(":");
+  if (colon <= 0) return false;
+  const prefix = lower.slice(0, colon), payload = lower.slice(colon + 1);
+  if (expectedNet === "mainnet" && prefix !== "nexa") return false;
+  if (expectedNet === "testnet" && prefix !== "nexatest") return false;
+  if (prefix !== "nexa" && prefix !== "nexatest") return false;
+  if (payload.length < 26 || payload.length > 112) return false;
+  const vals = [];
+  for (let i = 0; i < prefix.length; i++) vals.push(prefix.charCodeAt(i) & 0x1f);
+  vals.push(0);
+  for (let i = 0; i < payload.length; i++) {
+    const d = CASHADDR_MAP.get(payload[i]);
+    if (d === undefined) return false;
+    vals.push(d);
+  }
+  return cashAddrPolymod(vals) === 0n;
+}
 const BAZAAR_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const BAZAAR_RESERVED = new Set(["api","admin","health","bazaar","facilitator","sessions","webhooks","pulse","data","arbitrage"]);
 
@@ -927,8 +1014,10 @@ function decodeTxidFromSig(input) {
 
 async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, resourceSlug = null, settlementScope = null }) {
   const t0 = performance.now();
+  const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
   const txNorm = String(txid || "").trim().toLowerCase();
-  const payToCanon = String(payTo || "").trim().toLowerCase();
+  const payToRaw = String(payTo || "").trim();
+  const payToCanon = payToRaw.toLowerCase();
   const payToBare = bareAddr(payToCanon);
   const dbRecip = settlementScope ? "bazaar:" + settlementScope + ":" + payToCanon : payToCanon;
   const reqSats = Math.max(100, Math.round(Number(minSats) || 10000));
@@ -944,7 +1033,7 @@ async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, r
   });
 
   if (!HEX_64.test(txNorm)) return fail("invalid_txid_format", "txid must be a 64-character hex Nexa txid or txidem.");
-  if (!NEXA_ADDR_RE.test(payToCanon)) return fail("invalid_pay_to", "payTo must be a valid Nexa CashAddr (e.g. nexa:nqtsq5g5...).");
+  if (!isValidNexaAddr(payToRaw, net)) return fail("invalid_pay_to", "payTo must be a valid " + net + " Nexa CashAddr with valid checksum.");
 
   const ex1 = await env.DB.prepare("SELECT txid FROM facilitator_verifications WHERE recipient_address = ? AND (txid = ? OR txidem = ?) LIMIT 1").bind(dbRecip, txNorm, txNorm).first();
   if (ex1 && consume) return fail("already_settled", "Replay rejected: txid/txidem already settled for this payTo recipient.", { alreadySettled: true });
@@ -1032,24 +1121,28 @@ function openApiDoc(env, spotUsd) {
     { name: "X-NexaRail-Session", in: "header", required: false, description: "Prepaid session pass (nr_sess_...) for <20ms API calls", schema: { type: "string" } },
   ];
   const r = { "200": { description: "Paid JSON response (includes PAYMENT-RESPONSE header)" }, "402": { description: "Payment Required (x402 v2 PAYMENT-REQUIRED + " + inv.payment_protocol + ")" }, "409": { description: "Replay rejected" } };
-  return { openapi: "3.1.0", info: { title: "NexaRail x402 v2 API", version: "3.1.0" }, servers: [{ url: base }], paths: { "/api/v1/data": { get: { summary: "Full global snapshot", parameters: params, responses: r } }, "/api/v1/pulse": { get: { summary: "Compact USD/BTC & chain pulse", parameters: params, responses: r } }, "/api/v1/mempool": { get: { summary: "Mempool sniper & block throughput feed", parameters: params, responses: r } }, "/api/v1/tokens": { get: { summary: "Native token/group scanner", parameters: params, responses: r } }, "/api/v1/arbitrage": { get: { summary: "Multi-exchange NEXA/USDT arbitrage spreads", parameters: params, responses: r } }, "/api/v1/address/{cashaddr}": { get: { summary: "Live Rostrum balance, UTXOs, tokens & history", parameters: params, responses: r } }, "/api/v1/extract": { get: { summary: "SSRF-safe Web-to-Markdown AI Reader (?url=https://...)", parameters: params, responses: r } }, "/api/v1/sessions": { get: { summary: "Prepaid session pricing or free balance check", parameters: [params[2]], responses: { "200": { description: "OK" } } }, post: { summary: "Mint prepaid X-NexaRail-Session pass from 1 on-chain 0-conf payment", parameters: [params[0], params[1]], responses: { "201": { description: "Session pass minted" }, "402": r["402"], "409": r["409"] } } }, "/api/v1/webhooks": { get: { summary: "Webhook schema & count", responses: { "200": { description: "OK" } } }, post: { summary: "Register HTTPS webhook", parameters: params, responses: r } }, "/api/public/stats": { get: { summary: "Free cached snapshot", responses: { "200": { description: "OK" } } } }, "/api/health": { get: { summary: "Health check", responses: { "200": { description: "OK" } } } } } };
+  return { openapi: "3.1.0", info: { title: "NexaRail x402 v2 API", version: "3.1.0" }, servers: [{ url: base }], paths: { "/api/v1/data": { get: { summary: "Full global snapshot", parameters: params, responses: r } }, "/api/v1/pulse": { get: { summary: "Compact USD/BTC & chain pulse", parameters: params, responses: r } }, "/api/v1/mempool": { get: { summary: "Mempool sniper & block throughput feed", parameters: params, responses: r } }, "/api/v1/tokens": { get: { summary: "Native token/group scanner", parameters: params, responses: r } }, "/api/v1/arbitrage": { get: { summary: "Multi-exchange NEXA/USDT arbitrage spreads", parameters: params, responses: r } }, "/api/v1/address/{cashaddr}": { get: { summary: "Live Rostrum balance, UTXOs, tokens & history", parameters: params, responses: r } }, "/api/v1/extract": { get: { summary: "SSRF-safe Web-to-Markdown AI Reader (?url=https://...)", parameters: params, responses: r } }, "/api/v1/sessions": { get: { summary: "Prepaid session pricing or free balance check", parameters: [params[2]], responses: { "200": { description: "OK" } } }, post: { summary: "Mint prepaid X-NexaRail-Session pass from 1 on-chain 0-conf payment", parameters: [params[0], params[1]], responses: { "201": { description: "Session pass minted" }, "402": r["402"], "409": r["409"] } } }, "/api/v1/webhooks": { get: { summary: "Webhook schema & count", responses: { "200": { description: "OK" } } }, post: { summary: "Register HTTPS webhook", parameters: params, responses: r } }, "/api/v1/facilitator/supported": { get: { summary: "Zero-fee Nexa x402 v2 Facilitator metadata", responses: { "200": { description: "OK" } } } }, "/api/v1/facilitator/verify": { post: { summary: "Read-only 0-conf Nexa payment verifier for any payTo CashAddr", responses: { "200": { description: "Valid" }, "400": { description: "Invalid input" }, "402": { description: "Invalid or insufficient payment" } } } }, "/api/v1/facilitator/settle": { post: { summary: "0-conf Nexa payment verification with replay lock", responses: { "200": { description: "Settled" }, "400": { description: "Invalid input" }, "402": { description: "Invalid or insufficient payment" }, "409": r["409"] } } }, "/api/v1/bazaar": { get: { summary: "List built-in and community /p/{slug} x402 paywalls", responses: { "200": { description: "OK" } } }, post: { summary: "Register a seller-direct /p/{slug} paywall", parameters: params, responses: { "201": { description: "Paywall route listed" }, "402": r["402"], "409": { description: "Slug taken or replay rejected" } } } }, "/p/{slug}": { get: { summary: "Seller-direct x402 paywall proxy (100% on-chain to seller CashAddr)", parameters: [params[0], params[1]], responses: r } }, "/api/qr": { get: { summary: "Self-hosted SVG QR code for Nexa BIP21 payment URIs", parameters: [{ name: "uri", in: "query", required: true, schema: { type: "string" } }], responses: { "200": { description: "image/svg+xml" }, "400": { description: "Invalid Nexa URI" } } } }, "/api/public/stats": { get: { summary: "Free cached snapshot", responses: { "200": { description: "OK" } } } }, "/api/health": { get: { summary: "Health check", responses: { "200": { description: "OK" } } } } } };
 }
 
 function aiPluginDoc(env, spotUsd) {
   const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
   const inv = getInvoice(env, spotUsd);
-  return { schema_version: "v1", name_for_human: "NexaRail", name_for_model: "nexarail_x402", description_for_human: "Nexa Layer-1 x402 v2 AI-agent gateway (market telemetry, whales, arbitrage, Rostrum address lookup, Web-to-Markdown, webhooks, and <20ms prepaid session passes).", description_for_model: "Query live Nexa L1 data, multi-exchange arbitrage, Rostrum address intelligence, and SSRF-safe Web-to-Markdown via HTTP 402 (x402 v2 + x402-nexa-0conf). Pay " + inv.amount_nexa + " NEXA per call or mint a prepaid session pass via POST /api/v1/sessions.", auth: { type: "none" }, api: { type: "openapi", url: base + "/openapi.json" }, payment: { protocol: inv.payment_protocol, x402_version: 2, chain: inv.chain, network: inv.network, caip2_network: inv.caip2_network, recipient_address: inv.recipient_address, amount_nexa: inv.amount_nexa, amount_usd_estimate: inv.amount_usd_estimate, pricing_mode: inv.pricing_mode, headers: inv.accepted_headers, session_endpoint: inv.session_endpoint, llms_txt: base + "/llms.txt" } };
+  return { schema_version: "v1", logo_url: base + "/favicon.ico", name_for_human: "NexaRail", name_for_model: "nexarail_x402", description_for_human: "Nexa Layer-1 x402 v2 AI-agent gateway (market telemetry, whales, arbitrage, Rostrum address lookup, Web-to-Markdown, webhooks, and <20ms prepaid session passes).", description_for_model: "Query live Nexa L1 data, multi-exchange arbitrage, Rostrum address intelligence, and SSRF-safe Web-to-Markdown via HTTP 402 (x402 v2 + x402-nexa-0conf). Pay " + inv.amount_nexa + " NEXA per call or mint a prepaid session pass via POST /api/v1/sessions.", auth: { type: "none" }, api: { type: "openapi", url: base + "/openapi.json" }, payment: { protocol: inv.payment_protocol, x402_version: 2, chain: inv.chain, network: inv.network, caip2_network: inv.caip2_network, recipient_address: inv.recipient_address, amount_nexa: inv.amount_nexa, amount_usd_estimate: inv.amount_usd_estimate, pricing_mode: inv.pricing_mode, headers: inv.accepted_headers, session_endpoint: inv.session_endpoint, llms_txt: base + "/llms.txt" } };
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-Payment-TxId, PAYMENT-SIGNATURE, X-PAYMENT, X-NexaRail-Session, Authorization" } });
     }
     const url = new URL(request.url);
     const path = url.pathname;
+    const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
+    const isGet = request.method === "GET" || request.method === "HEAD";
+    const method405 = () => jsonRes({ error: "method_not_allowed", message: "Method " + request.method + " not allowed. Use GET." }, 405, { Allow: "GET, HEAD, OPTIONS", "Cache-Control": "no-store" });
 
     if (path === "/api/qr") {
+      if (!isGet) return method405();
       const rl = checkRateLimit(request, "qr", 60, 60000);
       if (!rl.ok) return jsonRes({ error: "rate_limit_exceeded", message: "Too many QR requests. Retry shortly." }, 429, { "Retry-After": String(rl.retryAfter), "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": "0" });
       const uri = (url.searchParams.get("uri") || "").trim();
@@ -1060,10 +1153,12 @@ export default {
       return new Response(svg, { status: 200, headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Content-Security-Policy": "default-src 'none'; sandbox", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*" } });
     }
     if (path === "/favicon.ico") {
+      if (!isGet) return method405();
       return new Response(FAVICON_SVG, { status: 200, headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" } });
     }
 
     if (path === "/api/v1/data" || path === "/api/v1/pulse" || path === "/api/v1/mempool" || path === "/api/v1/tokens") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       const chk = await verifyPay(request, env, path, snap.market.priceUsd);
       if (!chk.ok) return chk.response;
@@ -1082,6 +1177,7 @@ export default {
 
     
     if (path === "/api/v1/arbitrage") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       const chk = await verifyPay(request, env, path, snap.market.priceUsd);
       if (!chk.ok) return chk.response;
@@ -1089,11 +1185,12 @@ export default {
     }
 
     if (path.startsWith("/api/v1/address/")) {
+      if (!isGet) return method405();
       const rawAddr = safeDecode(path.slice("/api/v1/address/".length));
       if (rawAddr === null) return jsonRes({ error: "invalid_encoding", message: "Malformed URL encoding in address path." }, 400, { "Cache-Control": "no-store" });
       const addr = rawAddr.trim();
-      if (!/^(nexa|nexatest):[a-z0-9]{38,90}$/i.test(addr)) {
-        return jsonRes({ error: "invalid_nexa_address", message: "Provide a valid Nexa CashAddr (e.g. nexa:nqtsq5g5...)." }, 400, { "Cache-Control": "no-store" });
+      if (!isValidNexaAddr(addr, net)) {
+        return jsonRes({ error: "invalid_nexa_address", message: "Provide a valid " + net + " Nexa CashAddr with valid checksum." }, 400, { "Cache-Control": "no-store" });
       }
       const snap = await getSnapshot(env, false, ctx);
       const chk = await verifyPay(request, env, "/api/v1/address/" + addr, snap.market.priceUsd);
@@ -1125,28 +1222,31 @@ export default {
           },
         }, 200, paidHdrs(env, chk.receipt));
       } catch (e) {
-        return jsonRes({ error: "rostrum_address_query_failed", message: e instanceof Error ? e.message : String(e) }, 503, { "Cache-Control": "no-store" });
+        const refunded = await refundSessionIfNeeded(env, request, chk.receipt);
+        return jsonRes({ error: "rostrum_address_query_failed", message: e instanceof Error ? e.message : String(e), credits_refunded: refunded, payment_receipt: chk.receipt }, 503, { "Cache-Control": "no-store" });
       }
     }
 
     if (path === "/api/v1/extract") {
+      if (!isGet) return method405();
       const rawTarget = url.searchParams.get("url")?.trim() || "";
       if (!rawTarget) return jsonRes({ error: "missing_url_parameter", message: "Provide ?url=https://example.com to extract clean LLM-ready Markdown." }, 400, { "Cache-Control": "no-store" });
-      const uc = validateHookUrl(rawTarget);
+      const uc = validateHookUrl(rawTarget, url.hostname);
       if (!uc.ok) return jsonRes({ error: "invalid_target_url", message: uc.error }, 400, { "Cache-Control": "no-store" });
       const snap = await getSnapshot(env, false, ctx);
       const chk = await verifyPay(request, env, "/api/v1/extract", snap.market.priceUsd);
       if (!chk.ok) return chk.response;
       try {
-        const extracted = await extractMarkdown(uc.url);
+        const extracted = await extractMarkdown(uc.url, url.hostname);
         return jsonRes({ status: "ok", service: "NexaRail", version: "3.0.0", feed: "web_to_markdown", payment_receipt: chk.receipt, data: extracted }, 200, paidHdrs(env, chk.receipt));
       } catch (e) {
-        return jsonRes({ error: "extract_failed", message: e instanceof Error ? e.message : String(e) }, 502, { "Cache-Control": "no-store" });
+        const refunded = await refundSessionIfNeeded(env, request, chk.receipt);
+        return jsonRes({ error: "extract_failed", message: e instanceof Error ? e.message : String(e), credits_refunded: refunded, payment_receipt: chk.receipt }, 502, { "Cache-Control": "no-store" });
       }
     }
 
     if (path === "/api/v1/facilitator/supported") {
-      const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
+      if (!isGet) return method405();
       return jsonRes({
         service: "NexaRail x402 Facilitator", x402Version: 2, fee_bps: 0,
         fee_note: "Zero facilitator fee — 100% of on-chain NEXA goes directly to merchant payTo CashAddr.",
@@ -1159,7 +1259,10 @@ export default {
       const rl = checkRateLimit(request, "fac", 30, 60000);
       if (!rl.ok) return jsonRes({ valid: false, isValid: false, error: "rate_limit_exceeded", message: "Facilitator rate limit exceeded (30/min per IP)." }, 429, { "Retry-After": String(rl.retryAfter), "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": "0" });
       if (request.method !== "POST") return jsonRes({ error: "method_not_allowed", message: "Use POST with JSON { txid, payTo, minAmountNexa }." }, 405);
-      let body; try { body = await request.json(); } catch { return jsonRes({ valid: false, isValid: false, error: "invalid_json", reason: "Body must be valid JSON." }, 400, { "Cache-Control": "no-store" }); }
+      const jb = await readJsonBody(request, 32768);
+      if (jb.kind === "too_large") return jsonRes({ valid: false, isValid: false, error: "payload_too_large", reason: "Request body exceeded 32 KB limit." }, 413, { "Cache-Control": "no-store" });
+      if (jb.kind !== "ok") return jsonRes({ valid: false, isValid: false, error: "invalid_json", reason: "Body must be valid JSON." }, 400, { "Cache-Control": "no-store" });
+      const body = jb.data;
       const rawTx = (typeof body?.txid === "string" && body.txid) || (typeof body?.paymentHeader === "string" && body.paymentHeader) || (typeof body?.paymentSignature === "string" && body.paymentSignature) || request.headers.get("payment-signature") || request.headers.get("x-payment-txid") || "";
       const txid = decodeTxidFromSig(rawTx);
       const payTo = (typeof body?.payTo === "string" && body.payTo) || (typeof body?.recipient_address === "string" && body.recipient_address) || "";
@@ -1177,7 +1280,6 @@ export default {
 
     if (path === "/api/v1/bazaar") {
       const snap = await getSnapshot(env, false, ctx);
-      const inv = getInvoice(env, snap.market.priceUsd);
       const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
       if (request.method === "GET") {
         const rowsRes = await env.DB.prepare("SELECT slug, title, description, category, http_method, merchant_address, price_nexa, calls_count, total_nexa_earned, created_at FROM bazaar_routes WHERE status = 'active' ORDER BY calls_count DESC, created_at DESC LIMIT 50").all();
@@ -1210,15 +1312,22 @@ export default {
         }, 200, { "Cache-Control": "no-store" });
       }
       if (request.method === "POST") {
-        let body; try { body = await request.json(); } catch { return jsonRes({ error: "invalid_json", message: "Request body must be valid JSON." }, 400); }
+        const cred = extractPayCred(request);
+        const hasCred = Boolean((cred.txid && cred.txid.trim()) || cred.sessionToken);
+        const jb = await readJsonBody(request, 32768);
+        if (jb.kind === "too_large") return jsonRes({ error: "payload_too_large", message: "Request body exceeded 32 KB limit." }, 413, { "Cache-Control": "no-store" });
+        if (jb.kind === "empty" && !hasCred) return build402(env, snap.market.priceUsd, "payment_required", undefined, undefined, "/api/v1/bazaar");
+        if (jb.kind !== "ok") return jsonRes({ error: "invalid_json", message: "Request body must be valid JSON." }, 400, { "Cache-Control": "no-store" });
+        const body = jb.data;
         const slug = String(body?.slug || "").trim().toLowerCase();
         if (!BAZAAR_SLUG_RE.test(slug) || BAZAAR_RESERVED.has(slug)) return jsonRes({ error: "invalid_slug", message: "slug must be 3-40 lowercase letters, digits, or hyphens (e.g. 'lagos-weather')." }, 400);
         const dup = await env.DB.prepare("SELECT slug FROM bazaar_routes WHERE slug = ? LIMIT 1").bind(slug).first();
         if (dup) return jsonRes({ error: "slug_taken", message: "Slug '" + slug + "' is already listed in NexaRail Bazaar." }, 409);
-        const uc = validateHookUrl(body?.target_url);
+        const uc = validateHookUrl(body?.target_url, url.hostname);
         if (!uc.ok) return jsonRes({ error: "invalid_target_url", message: uc.error }, 400);
-        const mAddr = String(body?.merchant_address || "").trim().toLowerCase();
-        if (!NEXA_ADDR_RE.test(mAddr)) return jsonRes({ error: "invalid_merchant_address", message: "Provide a valid Nexa CashAddr where buyers will pay NEXA directly." }, 400);
+        const mAddrRaw = String(body?.merchant_address || "").trim();
+        if (!isValidNexaAddr(mAddrRaw, net)) return jsonRes({ error: "invalid_merchant_address", message: "Provide a valid " + net + " Nexa CashAddr with valid checksum." }, 400);
+        const mAddr = mAddrRaw.toLowerCase();
         const pNexa = Number(body?.price_nexa);
         if (!Number.isFinite(pNexa) || pNexa < 10 || pNexa > 100000000) return jsonRes({ error: "invalid_price_nexa", message: "price_nexa must be between 10 and 100,000,000 NEXA." }, 400);
         const chk = await verifyPay(request, env, "/api/v1/bazaar", snap.market.priceUsd);
@@ -1238,13 +1347,13 @@ export default {
     }
 
     if (path.startsWith("/p/")) {
+      if (!isGet) return method405();
       const rawSlug = safeDecode(path.slice("/p/".length));
       if (rawSlug === null) return jsonRes({ error: "invalid_encoding", message: "Malformed URL encoding in Bazaar slug." }, 400, { "Cache-Control": "no-store" });
       const slug = rawSlug.trim().toLowerCase().replace(/\/+$/, "");
       const route = await env.DB.prepare("SELECT slug, title, description, target_url, merchant_address, price_nexa, status FROM bazaar_routes WHERE slug = ? LIMIT 1").bind(slug).first();
       if (!route || route.status !== "active") return jsonRes({ error: "bazaar_route_not_found", message: "No active NexaRail Bazaar route found for '/p/" + slug + "'. Discover routes at GET /api/v1/bazaar." }, 404, { "Cache-Control": "no-store" });
       const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
-      const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
       const reqSats = Math.max(100, Math.round(Number(route.price_nexa) * 100));
       const x402Req = {
         x402Version: 2,
@@ -1263,6 +1372,8 @@ export default {
       });
       const rawCred = request.headers.get("x-payment-txid")?.trim() || request.headers.get("payment-signature")?.trim() || request.headers.get("x-payment")?.trim() || "";
       if (!rawCred) return seller402();
+      const prl = checkRateLimit(request, "rostrum_bazaar", 30, 60000);
+      if (!prl.ok) return jsonRes({ error: "rate_limit_exceeded", message: "Too many on-chain Bazaar verification attempts (30/min per IP)." }, 429, { "Cache-Control": "no-store", "Retry-After": String(prl.retryAfter), "X-RateLimit-Limit": String(prl.limit), "X-RateLimit-Remaining": "0" });
       const txid = decodeTxidFromSig(rawCred);
       const chk = await verifyFacilitator(env, { txid, payTo: route.merchant_address, minSats: reqSats, consume: true, resourceSlug: route.slug, settlementScope: route.slug });
       if (!chk.valid) {
@@ -1270,7 +1381,7 @@ export default {
         if (chk.error === "invalid_txid_format") return jsonRes({ error: chk.error, message: chk.reason }, 400, { "Cache-Control": "no-store" });
         return seller402(chk.error, chk.reason);
       }
-      const uc = validateHookUrl(route.target_url);
+      const uc = validateHookUrl(route.target_url, url.hostname);
       if (!uc.ok) return jsonRes({ error: "upstream_blocked", message: uc.error }, 502, { "Cache-Control": "no-store" });
       const upUrl = new URL(uc.url);
       url.searchParams.forEach((v, k) => { if (!upUrl.searchParams.has(k)) upUrl.searchParams.set(k, v); });
@@ -1279,7 +1390,7 @@ export default {
           method: "GET",
           signal: AbortSignal.timeout(8000),
           headers: { Accept: request.headers.get("accept") || "application/json, text/plain, */*", "User-Agent": "NexaRail-BazaarProxy/1.0 (+https://nexarail.com)" },
-        }, 3);
+        }, 3, url.hostname);
         let bytes;
         try {
           bytes = await readCappedBytes(upRes, 2 * 1024 * 1024);
@@ -1367,8 +1478,14 @@ export default {
         return jsonRes({ service: "NexaRail Webhooks", active_subscriptions: gs.activeWebhooks, registration: { method: "POST", endpoint: "/api/v1/webhooks", requires_header: "X-Payment-TxId", protocol: inv.payment_protocol, amount_nexa: inv.amount_nexa, amount_usd_estimate: inv.amount_usd_estimate, body_schema: { url: "https://your-server.example/webhook", label: "Optional label", min_amount_nexa: "Default 1000000", event_type: "whale_alert | token_activity | all" } } });
       }
       if (request.method === "POST") {
-        let body; try { body = await request.json(); } catch { return jsonRes({ error: "invalid_json", message: "Request body must be valid JSON." }, 400, { "Cache-Control": "no-store" }); }
-        const uc = validateHookUrl(body?.url); if (!uc.ok) return jsonRes({ error: "invalid_webhook_url", message: uc.error }, 400, { "Cache-Control": "no-store" });
+        const cred = extractPayCred(request);
+        const hasCred = Boolean((cred.txid && cred.txid.trim()) || cred.sessionToken);
+        const jb = await readJsonBody(request, 32768);
+        if (jb.kind === "too_large") return jsonRes({ error: "payload_too_large", message: "Request body exceeded 32 KB limit." }, 413, { "Cache-Control": "no-store" });
+        if (jb.kind === "empty" && !hasCred) return build402(env, snap.market.priceUsd, "payment_required", undefined, undefined, "/api/v1/webhooks");
+        if (jb.kind !== "ok") return jsonRes({ error: "invalid_json", message: "Request body must be valid JSON." }, 400, { "Cache-Control": "no-store" });
+        const body = jb.data;
+        const uc = validateHookUrl(body?.url, url.hostname); if (!uc.ok) return jsonRes({ error: "invalid_webhook_url", message: uc.error }, 400, { "Cache-Control": "no-store" });
         const minA = Number.isFinite(Number(body?.min_amount_nexa)) && Number(body.min_amount_nexa) >= 100 ? Math.round(Number(body.min_amount_nexa)) : 1000000;
         const ev = body?.event_type === "token_activity" || body?.event_type === "all" ? body.event_type : "whale_alert";
         const label = typeof body?.label === "string" && body.label.trim() ? body.label.trim().slice(0, 64) : "Whale Alert Hook";
@@ -1383,27 +1500,33 @@ export default {
     }
 
     if (path === "/api/public/stats") {
+      if (!isGet) return method405();
       const force = url.searchParams.get("refresh") === "1";
       const [snap, gs] = await Promise.all([getSnapshot(env, force, ctx), getGwStats(env)]);
       return jsonRes({ snapshot: snap, gateway: { invoice: getInvoice(env, snap.market.priceUsd), ...gs } });
     }
     if (path === "/api/health") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       return jsonRes({ status: "healthy", service: "NexaRail", version: "2.0.0", runtime: "cloudflare-workers-edge", timestamp: new Date().toISOString(), network: env.NEXA_NETWORK || "mainnet", merchant_address: env.MERCHANT_NEXA_ADDRESS, cache_mode: snap.cache.mode, cache_age_seconds: snap.cache.ageSeconds });
     }
     if (path === "/llms.txt") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       return new Response(llmsTxt(env, snap.market.priceUsd), { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" } });
     }
     if (path === "/openapi.json") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       return jsonRes(openApiDoc(env, snap.market.priceUsd), 200, { "Cache-Control": "public, max-age=300" });
     }
     if (path === "/.well-known/ai-plugin.json") {
+      if (!isGet) return method405();
       const snap = await getSnapshot(env, false, ctx);
       return jsonRes(aiPluginDoc(env, snap.market.priceUsd), 200, { "Cache-Control": "public, max-age=300" });
     }
     if (path === "/" || path === "/index.html") {
+      if (!isGet) return method405();
       const [snap, gs] = await Promise.all([getSnapshot(env, false, ctx), getGwStats(env)]);
       return new Response(renderHtml({ snapshot: snap, gateway: { invoice: getInvoice(env, snap.market.priceUsd), ...gs } }), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" } });
     }
@@ -1414,3 +1537,4 @@ export default {
     ctx.waitUntil(refreshAndPersist(env, ttlMs));
   },
 };
+export default worker;

@@ -1,5 +1,5 @@
 # =============================================================================
-# NexaPulse — Production Multi-Stage Dockerfile for Bunny.net Magic Containers
+# NexaRail — Production Multi-Stage Dockerfile for Bunny.net Magic Containers
 # =============================================================================
 # Optimized for low memory footprint, fast cold starts, and persistent SQLite
 # storage mounted at /app/data.

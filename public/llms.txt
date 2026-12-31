@@ -38,7 +38,7 @@
 2. **Standard x402 v2:** Decode `PAYMENT-REQUIRED` header (base64 JSON) and retry with `PAYMENT-SIGNATURE: <base64 {"x402Version":2,"payload":{"txid":"..."}}>`.
 3. **Prepaid Session Pass (<20ms):** Mint once via `POST /api/v1/sessions` (1 credit = `$0.0005`; light=1, pro=3, listing=20) and pass `X-NexaRail-Session: nr_sess_...` or `Authorization: Bearer nr_sess_...`.
 
-## Official MCP Server (9 Tools, Zero Dependencies)
+## Official MCP Server (11 Tools, Zero Dependencies)
 ```json
 {
   "mcpServers": {

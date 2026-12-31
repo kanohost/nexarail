@@ -43,7 +43,7 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 
 ## Prepaid Session Passes (`<20ms` per call)
 
-Instead of broadcasting a transaction for every single API call, fund one transaction (e.g. `1,000 NEXA` = 10 calls or `10,000 NEXA` = 100 calls) and call `create_nexarail_session` with your `txid`. The minted `nr_sess_...` pass is cached automatically for the rest of your MCP session (valid 30 days) and deducts 1 credit per paid call with zero Rostrum round-trip.
+Instead of broadcasting a transaction for every single API call, fund one transaction and call `create_nexarail_session` with your `txid`. The minted `nr_sess_...` pass is cached automatically for the rest of your MCP session (valid 30 days) with zero Rostrum round-trip, deducting tiered credits per call (**Light = 1**, **Pro = 3**, **Listing / Webhook = 20**; `1 credit = $0.0005` USD).
 
 ## x402 v2 Dual-Header Compatibility
 
