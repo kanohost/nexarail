@@ -424,10 +424,10 @@ async function extractMarkdown(rawUrl, selfHost = "") {
   if (!r.ok) throw new Error("Upstream returned HTTP " + r.status);
   let html;
   try {
-    const bytes = await readCappedBytes(r, 512000);
+    const bytes = await readCappedBytes(r, 2097152);
     html = new TextDecoder().decode(bytes);
   } catch (e) {
-    if (e instanceof Error && e.message === "UPSTREAM_TOO_LARGE") throw new Error("Target page exceeded 512 KB extraction limit.");
+    if (e instanceof Error && e.message === "UPSTREAM_TOO_LARGE") throw new Error("Target page exceeded 2 MB extraction limit.");
     throw e;
   }
   const tm = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);

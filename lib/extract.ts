@@ -1,7 +1,7 @@
 import type { WebExtractResult } from "./types";
 import { readCappedBytes, safeFetch, validateWebhookUrl } from "./webhooks";
 
-const MAX_HTML_BYTES = 512_000;
+const MAX_HTML_BYTES = 2_097_152;
 const MAX_MARKDOWN_CHARS = 16_000;
 
 function decodeHtmlEntities(str: string): string {
@@ -75,7 +75,7 @@ export async function extractWebToMarkdown(
     html = new TextDecoder().decode(bytes);
   } catch (err) {
     if (err instanceof Error && err.message === "UPSTREAM_TOO_LARGE") {
-      throw new Error("Target page exceeded 512 KB extraction limit.");
+      throw new Error("Target page exceeded 2 MB extraction limit.");
     }
     throw err;
   }
