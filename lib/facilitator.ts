@@ -76,10 +76,24 @@ export function decodePaymentHeaderTxid(input: string): string | null {
   }
 }
 
+export const HIGH_VALUE_AUTO_CONF_USD = 5;
+
+export function computeMinConfirmations(
+  requested: unknown,
+  priceNexa: number,
+  spotUsd: number
+): number {
+  const req = Math.min(6, Math.max(0, Math.round(Number(requested) || 0)));
+  const safeSpot = Number.isFinite(spotUsd) && spotUsd > 0 ? spotUsd : 0.000000314;
+  const usdValue = Number(priceNexa || 0) * safeSpot;
+  return usdValue >= HIGH_VALUE_AUTO_CONF_USD ? Math.max(1, req) : req;
+}
+
 export interface FacilitatorVerifyInput {
   txid: string;
   payTo: string;
   minAmountSatoshis: number;
+  minConfirmations?: number;
   consume?: boolean;
   resourceSlug?: string | null;
   settlementScope?: string | null;
@@ -100,6 +114,7 @@ export interface FacilitatorVerifyOutput {
   requiredSatoshis: number;
   requiredNexa: number;
   confirmations: number;
+  requiredConfirmations: number;
   mempool0Conf: boolean;
   verifiedVia: string;
   verificationMs: number;
@@ -118,6 +133,7 @@ export async function verifyAndOptionallySettle(
     : payToCanon;
   const reqSats = Math.max(100, Math.round(input.minAmountSatoshis));
   const reqNexa = Number((reqSats / 100).toFixed(2));
+  const reqConf = Math.min(6, Math.max(0, Math.round(Number(input.minConfirmations) || 0)));
   const nowIso = new Date().toISOString();
 
   const fail = (
@@ -139,6 +155,7 @@ export async function verifyAndOptionallySettle(
     requiredSatoshis: reqSats,
     requiredNexa: reqNexa,
     confirmations: 0,
+    requiredConfirmations: reqConf,
     mempool0Conf: false,
     verifiedVia: "none",
     verificationMs: Number((performance.now() - t0).toFixed(2)),
@@ -273,6 +290,22 @@ export async function verifyAndOptionallySettle(
     );
   }
 
+  if (confirmations < reqConf) {
+    return fail(
+      "insufficient_confirmations",
+      `Transaction has ${confirmations} confirmation(s), but ${reqConf} confirmation(s) required for this payment tier. Retry with the same txid once confirmed.`,
+      {
+        txid: canonicalTxid,
+        txidem: canonicalTxidem,
+        paidSatoshis: paidSatsNum,
+        paidNexa,
+        confirmations,
+        mempool0Conf: confirmations === 0,
+        verifiedVia: rostrumServer,
+      }
+    );
+  }
+
   const settledNow =
     preSettled || (await isFacilitatorTxSettled(canonicalTxid, dbRecipientKey, canonicalTxidem ?? undefined));
   if (settledNow && input.consume) {
@@ -335,6 +368,7 @@ export async function verifyAndOptionallySettle(
     requiredSatoshis: reqSats,
     requiredNexa: reqNexa,
     confirmations,
+    requiredConfirmations: reqConf,
     mempool0Conf: confirmations === 0,
     verifiedVia: rostrumServer,
     verificationMs: Number((performance.now() - t0).toFixed(2)),

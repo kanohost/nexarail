@@ -458,6 +458,7 @@
                   "payTo": { "type": "string" },
                   "minAmountNexa": { "type": "number" },
                   "minAmountSatoshis": { "type": "integer" },
+                  "minConfirmations": { "type": "integer", "minimum": 0, "maximum": 6 },
                   "resource": { "type": "string" }
                 }
               }
@@ -467,7 +468,7 @@
         "responses": {
           "200": { "description": "Valid 0-conf or confirmed payment" },
           "400": { "description": "Invalid txid, payTo CashAddr, or JSON" },
-          "402": { "description": "Payment not found or insufficient" },
+          "402": { "description": "Payment not found, insufficient, or awaiting confirmations" },
           "409": { "description": "Already settled" },
           "503": { "description": "Rostrum unavailable" }
         }
@@ -475,7 +476,7 @@
     },
     "/api/v1/facilitator/settle": {
       "post": {
-        "summary": "0-conf Nexa payment verification with per-merchant replay lock",
+        "summary": "0-conf or confirmed Nexa payment verification with per-merchant replay lock",
         "requestBody": {
           "required": true,
           "content": {
@@ -488,6 +489,7 @@
                   "payTo": { "type": "string" },
                   "minAmountNexa": { "type": "number" },
                   "minAmountSatoshis": { "type": "integer" },
+                  "minConfirmations": { "type": "integer", "minimum": 0, "maximum": 6 },
                   "resource": { "type": "string" }
                 }
               }
@@ -497,7 +499,7 @@
         "responses": {
           "200": { "description": "Payment verified and settled (includes PAYMENT-RESPONSE header)" },
           "400": { "description": "Invalid txid, payTo CashAddr, or JSON" },
-          "402": { "description": "Payment not found or insufficient" },
+          "402": { "description": "Payment not found, insufficient, or awaiting confirmations" },
           "409": { "description": "Already settled" },
           "503": { "description": "Rostrum unavailable" }
         }

@@ -1012,7 +1012,15 @@ function decodeTxidFromSig(input) {
   return clean;
 }
 
-async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, resourceSlug = null, settlementScope = null }) {
+const HIGH_VALUE_AUTO_CONF_USD = 5;
+function computeMinConfirmations(requested, priceNexa, spotUsd) {
+  const req = Math.min(6, Math.max(0, Math.round(Number(requested) || 0)));
+  const safeSpot = Number.isFinite(spotUsd) && spotUsd > 0 ? spotUsd : DEFAULT_SPOT_USD;
+  const usdValue = Number(priceNexa || 0) * safeSpot;
+  return usdValue >= HIGH_VALUE_AUTO_CONF_USD ? Math.max(1, req) : req;
+}
+
+async function verifyFacilitator(env, { txid, payTo, minSats, minConfirmations = 0, consume = false, resourceSlug = null, settlementScope = null }) {
   const t0 = performance.now();
   const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
   const txNorm = String(txid || "").trim().toLowerCase();
@@ -1022,13 +1030,14 @@ async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, r
   const dbRecip = settlementScope ? "bazaar:" + settlementScope + ":" + payToCanon : payToCanon;
   const reqSats = Math.max(100, Math.round(Number(minSats) || 10000));
   const reqNexa = Number((reqSats / 100).toFixed(2));
+  const reqConf = Math.min(6, Math.max(0, Math.round(Number(minConfirmations) || 0)));
   const nowIso = new Date().toISOString();
 
   const fail = (error, reason, extra = {}) => ({
     valid: false, isValid: false, settled: false, alreadySettled: false,
     error, reason, txid: txNorm, txidem: null, payTo: payToCanon,
     paidSatoshis: 0, paidNexa: 0, requiredSatoshis: reqSats, requiredNexa: reqNexa,
-    confirmations: 0, mempool0Conf: false, verifiedVia: "none",
+    confirmations: 0, requiredConfirmations: reqConf, mempool0Conf: false, verifiedVia: "none",
     verificationMs: Number((performance.now() - t0).toFixed(2)), verifiedAt: nowIso, ...extra,
   });
 
@@ -1065,6 +1074,12 @@ async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, r
     });
   }
 
+  if (confs < reqConf) {
+    return fail("insufficient_confirmations", "Transaction has " + confs + " confirmation(s), but " + reqConf + " confirmation(s) required for this payment tier. Retry with the same txid once confirmed.", {
+      txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+    });
+  }
+
   const ex2 = ex1 || await env.DB.prepare("SELECT txid FROM facilitator_verifications WHERE recipient_address = ? AND (txid = ? OR txidem = ?) LIMIT 1").bind(dbRecip, cid, cidem || cid).first();
   if (ex2 && consume) {
     return fail("already_settled", "Replay rejected: transaction already settled for this payTo recipient.", {
@@ -1085,7 +1100,7 @@ async function verifyFacilitator(env, { txid, payTo, minSats, consume = false, r
     valid: true, isValid: true, settled: didSettle, alreadySettled: Boolean(ex2),
     txid: cid, txidem: cidem, payTo: payToCanon,
     paidSatoshis: paidSats, paidNexa, requiredSatoshis: reqSats, requiredNexa: reqNexa,
-    confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+    confirmations: confs, requiredConfirmations: reqConf, mempool0Conf: confs === 0, verifiedVia: server,
     verificationMs: Number((performance.now() - t0).toFixed(2)), verifiedAt: new Date().toISOString(),
   };
 }
@@ -1250,7 +1265,10 @@ const worker = {
       return jsonRes({
         service: "NexaRail x402 Facilitator", x402Version: 2, fee_bps: 0,
         fee_note: "Zero facilitator fee — 100% of on-chain NEXA goes directly to merchant payTo CashAddr.",
-        kinds: [{ x402Version: 2, scheme: "exact", network: "nexa:" + net, asset: "NEXA", decimals: 2, confirmationsRequired: 0, verificationMethod: "rostrum-0conf-direct" }],
+        highValueAutoConfirmUsd: HIGH_VALUE_AUTO_CONF_USD,
+        minConfirmationsRange: [0, 6],
+        tailstormReady: true,
+        kinds: [{ x402Version: 2, scheme: "exact", network: "nexa:" + net, asset: "NEXA", decimals: 2, confirmationsRequired: 0, minConfirmationsSupported: [0, 6], verificationMethod: "rostrum-hybrid-0conf-or-confirmed" }],
         endpoints: { supported: "GET /api/v1/facilitator/supported", verify: "POST /api/v1/facilitator/verify", settle: "POST /api/v1/facilitator/settle" },
       }, 200, { "Cache-Control": "public, max-age=300" });
     }
@@ -1258,7 +1276,7 @@ const worker = {
     if (path === "/api/v1/facilitator/verify" || path === "/api/v1/facilitator/settle") {
       const rl = checkRateLimit(request, "fac", 30, 60000);
       if (!rl.ok) return jsonRes({ valid: false, isValid: false, error: "rate_limit_exceeded", message: "Facilitator rate limit exceeded (30/min per IP)." }, 429, { "Retry-After": String(rl.retryAfter), "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": "0" });
-      if (request.method !== "POST") return jsonRes({ error: "method_not_allowed", message: "Use POST with JSON { txid, payTo, minAmountNexa }." }, 405);
+      if (request.method !== "POST") return jsonRes({ error: "method_not_allowed", message: "Use POST with JSON { txid, payTo, minAmountNexa, minConfirmations? }." }, 405);
       const jb = await readJsonBody(request, 32768);
       if (jb.kind === "too_large") return jsonRes({ valid: false, isValid: false, error: "payload_too_large", reason: "Request body exceeded 32 KB limit." }, 413, { "Cache-Control": "no-store" });
       if (jb.kind !== "ok") return jsonRes({ valid: false, isValid: false, error: "invalid_json", reason: "Body must be valid JSON." }, 400, { "Cache-Control": "no-store" });
@@ -1267,13 +1285,14 @@ const worker = {
       const txid = decodeTxidFromSig(rawTx);
       const payTo = (typeof body?.payTo === "string" && body.payTo) || (typeof body?.recipient_address === "string" && body.recipient_address) || "";
       const minSats = Number.isFinite(Number(body?.minAmountSatoshis)) && Number(body.minAmountSatoshis) > 0 ? Math.round(Number(body.minAmountSatoshis)) : Number.isFinite(Number(body?.minAmountNexa)) && Number(body.minAmountNexa) > 0 ? Math.round(Number(body.minAmountNexa) * 100) : 10000;
+      const minConfirmations = Math.min(6, Math.max(0, Math.round(Number(body?.minConfirmations ?? body?.min_confirmations ?? 0) || 0)));
       const consume = path === "/api/v1/facilitator/settle";
-      const res = await verifyFacilitator(env, { txid, payTo, minSats, consume, resourceSlug: typeof body?.resource === "string" ? body.resource.slice(0, 64) : null });
+      const res = await verifyFacilitator(env, { txid, payTo, minSats, minConfirmations, consume, resourceSlug: typeof body?.resource === "string" ? body.resource.slice(0, 64) : null });
       const st = res.valid ? 200 : res.error === "already_settled" ? 409 : (res.error === "invalid_txid_format" || res.error === "invalid_pay_to") ? 400 : res.error === "rostrum_unavailable" ? 503 : 402;
       const extraHdrs = { "Cache-Control": "no-store", "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": String(rl.remaining) };
       if (res.valid && consume) {
         const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
-        extraHdrs["PAYMENT-RESPONSE"] = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: res.txid, payTo: res.payTo, mode: "facilitator_0conf" });
+        extraHdrs["PAYMENT-RESPONSE"] = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: res.txid, payTo: res.payTo, confirmations: res.confirmations, mode: minConfirmations > 0 ? "facilitator_confirmed" : "facilitator_0conf" });
       }
       return jsonRes({ service: "NexaRail x402 Facilitator", x402Version: 2, ...res }, st, extraHdrs);
     }
@@ -1282,10 +1301,11 @@ const worker = {
       const snap = await getSnapshot(env, false, ctx);
       const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
       if (request.method === "GET") {
-        const rowsRes = await env.DB.prepare("SELECT slug, title, description, category, http_method, merchant_address, price_nexa, calls_count, total_nexa_earned, created_at FROM bazaar_routes WHERE status = 'active' ORDER BY calls_count DESC, created_at DESC LIMIT 50").all();
+        const rowsRes = await env.DB.prepare("SELECT slug, title, description, category, http_method, merchant_address, price_nexa, COALESCE(min_confirmations, 0) AS min_confirmations, calls_count, total_nexa_earned, created_at FROM bazaar_routes WHERE status = 'active' ORDER BY calls_count DESC, created_at DESC LIMIT 50").all();
         const routes = (rowsRes.results || []).map((r) => ({
           slug: r.slug, title: r.title, description: r.description, category: r.category, method: r.http_method || "GET",
           proxy_url: base + "/p/" + r.slug, merchant_address: r.merchant_address, price_nexa: Number(r.price_nexa),
+          min_confirmations: computeMinConfirmations(r.min_confirmations, r.price_nexa, snap.market.priceUsd),
           calls_count: Number(r.calls_count || 0), total_nexa_earned: Number(r.total_nexa_earned || 0), created_at: r.created_at,
         }));
         const lightInv = getInvoice(env, snap.market.priceUsd, "/api/v1/pulse");
@@ -1296,6 +1316,8 @@ const worker = {
           service: "NexaRail x402 Bazaar", x402Version: 2,
           description: "Permissionless AI-agent API & paywall directory on Nexa Layer-1. Sellers receive 100% of on-chain NEXA directly to their own CashAddr (0% custody, 0% facilitator fee).",
           pricing_tiers_usd: { light: 0.0005, pro: 0.0015, listing: 0.01 },
+          high_value_auto_confirm_usd: HIGH_VALUE_AUTO_CONF_USD,
+          max_min_confirmations: 6,
           listing_fee_nexa: listN, listing_fee_usd: listInv.amount_usd_estimate, listing_endpoint: "POST /api/v1/bazaar",
           built_in_endpoints: [
             { path: "/api/v1/pulse", method: "GET", tier: "light", price_usd: 0.0005, price_nexa: lightN, description: "Compact USD/BTC & chain pulse" },
@@ -1330,16 +1352,18 @@ const worker = {
         const mAddr = mAddrRaw.toLowerCase();
         const pNexa = Number(body?.price_nexa);
         if (!Number.isFinite(pNexa) || pNexa < 10 || pNexa > 100000000) return jsonRes({ error: "invalid_price_nexa", message: "price_nexa must be between 10 and 100,000,000 NEXA." }, 400);
+        const reqMinConf = body?.min_confirmations ?? body?.minConfirmations ?? 0;
+        const minConfs = computeMinConfirmations(reqMinConf, pNexa, snap.market.priceUsd);
         const chk = await verifyPay(request, env, "/api/v1/bazaar", snap.market.priceUsd);
         if (!chk.ok) return chk.response;
         const title = String(body?.title || "").trim().slice(0, 80) || slug;
         const desc = String(body?.description || "").trim().slice(0, 240) || "Pay-per-call x402 endpoint powered by NexaRail.";
         const cat = String(body?.category || "api").trim().toLowerCase().slice(0, 24) || "api";
-        const insBz = await env.DB.prepare("INSERT OR IGNORE INTO bazaar_routes (slug, title, description, target_url, http_method, merchant_address, price_nexa, category, listing_txid, created_at, status) VALUES (?, ?, ?, ?, 'GET', ?, ?, ?, ?, ?, 'active')").bind(slug, title, desc, uc.url, mAddr, Number(pNexa.toFixed(2)), cat, chk.receipt.txid, new Date().toISOString()).run();
+        const insBz = await env.DB.prepare("INSERT OR IGNORE INTO bazaar_routes (slug, title, description, target_url, http_method, merchant_address, price_nexa, min_confirmations, category, listing_txid, created_at, status) VALUES (?, ?, ?, ?, 'GET', ?, ?, ?, ?, ?, ?, 'active')").bind(slug, title, desc, uc.url, mAddr, Number(pNexa.toFixed(2)), minConfs, cat, chk.receipt.txid, new Date().toISOString()).run();
         if ((insBz.meta?.changes ?? 0) === 0) return jsonRes({ error: "slug_taken", message: "Slug '" + slug + "' was concurrently claimed." }, 409, { "Cache-Control": "no-store" });
         return jsonRes({
           status: "ok", service: "NexaRail x402 Bazaar",
-          route: { slug, title, description: desc, category: cat, proxy_url: base + "/p/" + slug, merchant_address: mAddr, price_nexa: Number(pNexa.toFixed(2)), seller_revenue_share: "100% direct on-chain" },
+          route: { slug, title, description: desc, category: cat, proxy_url: base + "/p/" + slug, merchant_address: mAddr, price_nexa: Number(pNexa.toFixed(2)), min_confirmations: minConfs, seller_revenue_share: "100% direct on-chain" },
           payment_receipt: chk.receipt,
         }, 201, paidHdrs(env, chk.receipt));
       }
@@ -1351,35 +1375,40 @@ const worker = {
       const rawSlug = safeDecode(path.slice("/p/".length));
       if (rawSlug === null) return jsonRes({ error: "invalid_encoding", message: "Malformed URL encoding in Bazaar slug." }, 400, { "Cache-Control": "no-store" });
       const slug = rawSlug.trim().toLowerCase().replace(/\/+$/, "");
-      const route = await env.DB.prepare("SELECT slug, title, description, target_url, merchant_address, price_nexa, status FROM bazaar_routes WHERE slug = ? LIMIT 1").bind(slug).first();
+      const [route, snap] = await Promise.all([
+        env.DB.prepare("SELECT slug, title, description, target_url, merchant_address, price_nexa, COALESCE(min_confirmations, 0) AS min_confirmations, status FROM bazaar_routes WHERE slug = ? LIMIT 1").bind(slug).first(),
+        getSnapshot(env, false, ctx),
+      ]);
       if (!route || route.status !== "active") return jsonRes({ error: "bazaar_route_not_found", message: "No active NexaRail Bazaar route found for '/p/" + slug + "'. Discover routes at GET /api/v1/bazaar." }, 404, { "Cache-Control": "no-store" });
       const base = (env.NEXT_PUBLIC_BASE_URL || "https://nexarail.kanohost.uk").replace(/\/+$/, "");
       const reqSats = Math.max(100, Math.round(Number(route.price_nexa) * 100));
+      const reqConf = computeMinConfirmations(route.min_confirmations, route.price_nexa, snap.market.priceUsd);
       const x402Req = {
         x402Version: 2,
         resource: { url: base + "/p/" + route.slug, description: route.title + " — " + route.description, mimeType: "application/json" },
-        accepts: [{ scheme: "exact", network: "nexa:" + net, asset: "NEXA", amount: String(reqSats), payTo: route.merchant_address, maxTimeoutSeconds: 300, extra: { decimals: 2, amountNexa: String(route.price_nexa), confirmationsRequired: 0, sellerTitle: route.title, bazaarSlug: route.slug } }],
+        accepts: [{ scheme: "exact", network: "nexa:" + net, asset: "NEXA", amount: String(reqSats), payTo: route.merchant_address, maxTimeoutSeconds: reqConf > 0 ? 900 : 300, extra: { decimals: 2, amountNexa: String(route.price_nexa), confirmationsRequired: reqConf, sellerTitle: route.title, bazaarSlug: route.slug } }],
       };
-      const seller402 = (err = "payment_required", msg) => jsonRes({
+      const confNote = reqConf > 0 ? (reqConf + " confirmation(s) required") : "0-conf accepted";
+      const seller402 = (err = "payment_required", msg, extra = {}) => jsonRes({
         x402Version: 2, error: err,
-        message: msg || ("Send at least " + route.price_nexa + " NEXA directly to seller " + route.merchant_address + " and retry /p/" + route.slug + " with X-Payment-TxId or PAYMENT-SIGNATURE (0-conf accepted)."),
-        bazaar_slug: route.slug, title: route.title, recipient_address: route.merchant_address, amount_nexa: String(route.price_nexa), accepts: x402Req.accepts, resource: x402Req.resource,
+        message: msg || ("Send at least " + route.price_nexa + " NEXA directly to seller " + route.merchant_address + " and retry /p/" + route.slug + " with X-Payment-TxId or PAYMENT-SIGNATURE (" + confNote + ")."),
+        bazaar_slug: route.slug, title: route.title, recipient_address: route.merchant_address, amount_nexa: String(route.price_nexa), confirmations_required: reqConf, accepts: x402Req.accepts, resource: x402Req.resource, ...extra,
       }, 402, {
         "Cache-Control": "no-store", "PAYMENT-REQUIRED": b64Json(x402Req),
-        "X-Payment-Protocol": "x402-nexa-0conf", "X-Payment-Recipient": String(route.merchant_address),
-        "X-Payment-Amount-Nexa": String(route.price_nexa), "X-NexaRail-Proxy-Slug": String(route.slug),
-        "WWW-Authenticate": 'Nexa402 realm="NexaRail-Bazaar:' + route.slug + '", chain="nexa", network="' + net + '", recipient="' + route.merchant_address + '", amount="' + route.price_nexa + '", x402Version="2"',
+        "X-Payment-Protocol": reqConf > 0 ? "x402-nexa-confirmed" : "x402-nexa-0conf", "X-Payment-Recipient": String(route.merchant_address),
+        "X-Payment-Amount-Nexa": String(route.price_nexa), "X-Payment-Confirmations-Required": String(reqConf), "X-NexaRail-Proxy-Slug": String(route.slug),
+        "WWW-Authenticate": 'Nexa402 realm="NexaRail-Bazaar:' + route.slug + '", chain="nexa", network="' + net + '", recipient="' + route.merchant_address + '", amount="' + route.price_nexa + '", confirmations="' + reqConf + '", x402Version="2"',
       });
       const rawCred = request.headers.get("x-payment-txid")?.trim() || request.headers.get("payment-signature")?.trim() || request.headers.get("x-payment")?.trim() || "";
       if (!rawCred) return seller402();
       const prl = checkRateLimit(request, "rostrum_bazaar", 30, 60000);
       if (!prl.ok) return jsonRes({ error: "rate_limit_exceeded", message: "Too many on-chain Bazaar verification attempts (30/min per IP)." }, 429, { "Cache-Control": "no-store", "Retry-After": String(prl.retryAfter), "X-RateLimit-Limit": String(prl.limit), "X-RateLimit-Remaining": "0" });
       const txid = decodeTxidFromSig(rawCred);
-      const chk = await verifyFacilitator(env, { txid, payTo: route.merchant_address, minSats: reqSats, consume: true, resourceSlug: route.slug, settlementScope: route.slug });
+      const chk = await verifyFacilitator(env, { txid, payTo: route.merchant_address, minSats: reqSats, minConfirmations: reqConf, consume: true, resourceSlug: route.slug, settlementScope: route.slug });
       if (!chk.valid) {
         if (chk.error === "already_settled") return jsonRes({ error: "txid_already_used", message: chk.reason, txid: chk.txid }, 409, { "Cache-Control": "no-store" });
         if (chk.error === "invalid_txid_format") return jsonRes({ error: chk.error, message: chk.reason }, 400, { "Cache-Control": "no-store" });
-        return seller402(chk.error, chk.reason);
+        return seller402(chk.error, chk.reason, { confirmations: chk.confirmations, required_confirmations: reqConf });
       }
       const uc = validateHookUrl(route.target_url, url.hostname);
       if (!uc.ok) return jsonRes({ error: "upstream_blocked", message: uc.error }, 502, { "Cache-Control": "no-store" });
@@ -1399,7 +1428,7 @@ const worker = {
           throw ce;
         }
         ctx.waitUntil(env.DB.prepare("UPDATE bazaar_routes SET calls_count = calls_count + 1, total_nexa_earned = total_nexa_earned + ? WHERE slug = ?").bind(chk.paidNexa, route.slug).run());
-        const payResp = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: chk.txid, payTo: route.merchant_address, mode: "bazaar_proxy_0conf", bazaarSlug: route.slug });
+        const payResp = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: chk.txid, payTo: route.merchant_address, confirmations: chk.confirmations, mode: reqConf > 0 ? "bazaar_proxy_confirmed" : "bazaar_proxy_0conf", bazaarSlug: route.slug });
         return new Response(bytes, {
           status: upRes.status,
           headers: {
@@ -1409,8 +1438,8 @@ const worker = {
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
             "Access-Control-Allow-Origin": "*",
-            "Access-Control-Expose-Headers": "PAYMENT-RESPONSE, X-Payment-Verified, X-Payment-TxId, X-NexaRail-Proxy-Slug",
-            "Cache-Control": "no-store", "X-Payment-Verified": "true", "X-Payment-TxId": chk.txid,
+            "Access-Control-Expose-Headers": "PAYMENT-RESPONSE, X-Payment-Verified, X-Payment-TxId, X-Payment-Confirmations, X-NexaRail-Proxy-Slug",
+            "Cache-Control": "no-store", "X-Payment-Verified": "true", "X-Payment-TxId": chk.txid, "X-Payment-Confirmations": String(chk.confirmations),
             "X-NexaRail-Proxy-Slug": String(route.slug), "PAYMENT-RESPONSE": payResp,
           },
         });

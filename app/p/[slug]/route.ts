@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getNexaPulseSnapshot } from "@/lib/aggregator";
 import { getBazaarRoute, recordBazaarCall } from "@/lib/db";
 import {
+  computeMinConfirmations,
   decodePaymentHeaderTxid,
   verifyAndOptionallySettle,
 } from "@/lib/facilitator";
@@ -25,7 +27,10 @@ export async function GET(
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
-  const route = await getBazaarRoute(slug);
+  const [route, snapshot] = await Promise.all([
+    getBazaarRoute(slug),
+    getNexaPulseSnapshot(),
+  ]);
 
   if (!route || route.status !== "active") {
     return NextResponse.json(
@@ -45,6 +50,11 @@ export async function GET(
       ? "testnet"
       : "mainnet";
   const reqSats = Math.max(100, Math.round(route.priceNexa * 100));
+  const reqConf = computeMinConfirmations(
+    route.minConfirmations,
+    route.priceNexa,
+    snapshot.market.priceUsd
+  );
 
   const x402Req = {
     x402Version: 2,
@@ -60,11 +70,11 @@ export async function GET(
         asset: "NEXA",
         amount: String(reqSats),
         payTo: route.merchantAddress,
-        maxTimeoutSeconds: 300,
+        maxTimeoutSeconds: reqConf > 0 ? 900 : 300,
         extra: {
           decimals: 2,
           amountNexa: String(route.priceNexa),
-          confirmationsRequired: 0,
+          confirmationsRequired: reqConf,
           sellerTitle: route.title,
           bazaarSlug: route.slug,
         },
@@ -72,31 +82,41 @@ export async function GET(
     ],
   };
 
-  const buildSeller402 = (error = "payment_required", message?: string) =>
+  const confNote =
+    reqConf > 0 ? `${reqConf} confirmation(s) required` : "0-conf accepted";
+
+  const buildSeller402 = (
+    error = "payment_required",
+    message?: string,
+    extra: Record<string, unknown> = {}
+  ) =>
     NextResponse.json(
       {
         x402Version: 2,
         error,
         message:
           message ||
-          `Send at least ${route.priceNexa} NEXA directly to seller ${route.merchantAddress} and retry /p/${route.slug} with X-Payment-TxId or PAYMENT-SIGNATURE (0-conf accepted).`,
+          `Send at least ${route.priceNexa} NEXA directly to seller ${route.merchantAddress} and retry /p/${route.slug} with X-Payment-TxId or PAYMENT-SIGNATURE (${confNote}).`,
         bazaar_slug: route.slug,
         title: route.title,
         recipient_address: route.merchantAddress,
         amount_nexa: String(route.priceNexa),
+        confirmations_required: reqConf,
         accepts: x402Req.accepts,
         resource: x402Req.resource,
+        ...extra,
       },
       {
         status: 402,
         headers: {
           "Cache-Control": "no-store",
           "PAYMENT-REQUIRED": encodeX402Header(x402Req),
-          "X-Payment-Protocol": "x402-nexa-0conf",
+          "X-Payment-Protocol": reqConf > 0 ? "x402-nexa-confirmed" : "x402-nexa-0conf",
           "X-Payment-Recipient": route.merchantAddress,
           "X-Payment-Amount-Nexa": String(route.priceNexa),
+          "X-Payment-Confirmations-Required": String(reqConf),
           "X-NexaRail-Proxy-Slug": route.slug,
-          "WWW-Authenticate": `Nexa402 realm="NexaRail-Bazaar:${route.slug}", chain="nexa", network="${net}", recipient="${route.merchantAddress}", amount="${route.priceNexa}", x402Version="2"`,
+          "WWW-Authenticate": `Nexa402 realm="NexaRail-Bazaar:${route.slug}", chain="nexa", network="${net}", recipient="${route.merchantAddress}", amount="${route.priceNexa}", confirmations="${reqConf}", x402Version="2"`,
         },
       }
     );
@@ -116,6 +136,7 @@ export async function GET(
     txid,
     payTo: route.merchantAddress,
     minAmountSatoshis: reqSats,
+    minConfirmations: reqConf,
     consume: true,
     resourceSlug: route.slug,
     settlementScope: route.slug,
@@ -134,11 +155,14 @@ export async function GET(
         { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
-    return buildSeller402(check.error || "payment_required", check.reason);
+    return buildSeller402(check.error || "payment_required", check.reason, {
+      confirmations: check.confirmations,
+      required_confirmations: reqConf,
+    });
   }
 
   // Re-validate upstream URL (SSRF-safe) and forward non-pinned query params
-  const urlCheck = validateWebhookUrl(route.targetUrl);
+  const urlCheck = validateWebhookUrl(route.targetUrl, req.nextUrl.hostname);
   if (!urlCheck.ok) {
     return NextResponse.json(
       { error: "upstream_blocked", message: urlCheck.error },
@@ -166,7 +190,8 @@ export async function GET(
           "User-Agent": "NexaRail-BazaarProxy/1.0 (+https://nexarail.com)",
         },
       },
-      3
+      3,
+      req.nextUrl.hostname
     );
 
     let bytes: Uint8Array;
@@ -190,7 +215,8 @@ export async function GET(
       network: `nexa:${net}`,
       transaction: check.txid,
       payTo: route.merchantAddress,
-      mode: "bazaar_proxy_0conf",
+      confirmations: check.confirmations,
+      mode: reqConf > 0 ? "bazaar_proxy_confirmed" : "bazaar_proxy_0conf",
       bazaarSlug: route.slug,
     });
 
@@ -205,6 +231,7 @@ export async function GET(
         "Cache-Control": "no-store",
         "X-Payment-Verified": "true",
         "X-Payment-TxId": check.txid,
+        "X-Payment-Confirmations": String(check.confirmations),
         "X-NexaRail-Proxy-Slug": route.slug,
         "PAYMENT-RESPONSE": payResp,
       },

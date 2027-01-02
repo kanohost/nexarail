@@ -140,6 +140,7 @@ async function initializeSchema(client: Client): Promise<void> {
         http_method TEXT NOT NULL DEFAULT 'GET',
         merchant_address TEXT NOT NULL,
         price_nexa REAL NOT NULL,
+        min_confirmations INTEGER NOT NULL DEFAULT 0,
         category TEXT NOT NULL DEFAULT 'api',
         listing_txid TEXT NOT NULL,
         calls_count INTEGER NOT NULL DEFAULT 0,
@@ -170,6 +171,13 @@ async function initializeSchema(client: Client): Promise<void> {
   try {
     await client.execute(
       `ALTER TABLE webhook_subscriptions ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0`
+    );
+  } catch {
+    // Column already exists on migrated databases
+  }
+  try {
+    await client.execute(
+      `ALTER TABLE bazaar_routes ADD COLUMN min_confirmations INTEGER NOT NULL DEFAULT 0`
     );
   } catch {
     // Column already exists on migrated databases
@@ -552,6 +560,7 @@ export async function createBazaarRoute(route: {
   httpMethod?: string;
   merchantAddress: string;
   priceNexa: number;
+  minConfirmations?: number;
   category?: string;
   listingTxid: string;
 }): Promise<boolean> {
@@ -560,8 +569,8 @@ export async function createBazaarRoute(route: {
     const res = await client.execute({
       sql: `INSERT INTO bazaar_routes (
         slug, title, description, target_url, http_method,
-        merchant_address, price_nexa, category, listing_txid, created_at, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+        merchant_address, price_nexa, min_confirmations, category, listing_txid, created_at, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
       args: [
         route.slug.toLowerCase(),
         route.title,
@@ -570,6 +579,7 @@ export async function createBazaarRoute(route: {
         route.httpMethod || "GET",
         route.merchantAddress.toLowerCase(),
         route.priceNexa,
+        Math.min(6, Math.max(0, Math.round(route.minConfirmations ?? 0))),
         route.category || "api",
         route.listingTxid.toLowerCase(),
         new Date().toISOString(),
@@ -585,7 +595,7 @@ export async function getBazaarRoute(slug: string): Promise<BazaarRouteRecord | 
   const client = await getClient();
   const res = await client.execute({
     sql: `SELECT slug, title, description, target_url, http_method, merchant_address,
-                 price_nexa, category, listing_txid, calls_count, total_nexa_earned, created_at, status
+                 price_nexa, COALESCE(min_confirmations, 0) AS min_confirmations, category, listing_txid, calls_count, total_nexa_earned, created_at, status
           FROM bazaar_routes WHERE slug = ? LIMIT 1`,
     args: [slug.toLowerCase()],
   });
@@ -599,6 +609,7 @@ export async function getBazaarRoute(slug: string): Promise<BazaarRouteRecord | 
     httpMethod: String(r.http_method || "GET"),
     merchantAddress: String(r.merchant_address),
     priceNexa: Number(r.price_nexa),
+    minConfirmations: Number(r.min_confirmations ?? 0),
     category: String(r.category || "api"),
     listingTxid: String(r.listing_txid),
     callsCount: Number(r.calls_count ?? 0),
@@ -613,7 +624,7 @@ export async function listBazaarRoutes(limit = 50): Promise<BazaarRouteRecord[]>
     const client = await getClient();
     const res = await client.execute({
       sql: `SELECT slug, title, description, target_url, http_method, merchant_address,
-                   price_nexa, category, listing_txid, calls_count, total_nexa_earned, created_at, status
+                   price_nexa, COALESCE(min_confirmations, 0) AS min_confirmations, category, listing_txid, calls_count, total_nexa_earned, created_at, status
             FROM bazaar_routes WHERE status = 'active'
             ORDER BY calls_count DESC, created_at DESC LIMIT ?`,
       args: [limit],
@@ -626,6 +637,7 @@ export async function listBazaarRoutes(limit = 50): Promise<BazaarRouteRecord[]>
       httpMethod: String(r.http_method || "GET"),
       merchantAddress: String(r.merchant_address),
       priceNexa: Number(r.price_nexa),
+      minConfirmations: Number(r.min_confirmations ?? 0),
       category: String(r.category || "api"),
       listingTxid: String(r.listing_txid),
       callsCount: Number(r.calls_count ?? 0),

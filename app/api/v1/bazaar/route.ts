@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getNexaPulseSnapshot } from "@/lib/aggregator";
 import { createBazaarRoute, getBazaarRoute, listBazaarRoutes } from "@/lib/db";
-import { isValidNexaCashAddr } from "@/lib/facilitator";
+import {
+  computeMinConfirmations,
+  HIGH_VALUE_AUTO_CONF_USD,
+  isValidNexaCashAddr,
+} from "@/lib/facilitator";
 import {
   buildPaymentInvoice,
   buildX402V2PaymentResponse,
@@ -51,6 +55,8 @@ export async function GET() {
       description:
         "Permissionless AI-agent API & paywall directory on Nexa Layer-1. Sellers receive 100% of on-chain NEXA directly to their own CashAddr (0% custody, 0% facilitator fee).",
       pricing_tiers_usd: { light: 0.0005, pro: 0.0015, listing: 0.01 },
+      high_value_auto_confirm_usd: HIGH_VALUE_AUTO_CONF_USD,
+      max_min_confirmations: 6,
       listing_fee_nexa: listN,
       listing_fee_usd: listInv.amount_usd_estimate,
       listing_endpoint: "POST /api/v1/bazaar",
@@ -75,6 +81,11 @@ export async function GET() {
         proxy_url: `${base}/p/${r.slug}`,
         merchant_address: r.merchantAddress,
         price_nexa: r.priceNexa,
+        min_confirmations: computeMinConfirmations(
+          r.minConfirmations,
+          r.priceNexa,
+          snapshot.market.priceUsd
+        ),
         calls_count: r.callsCount,
         total_nexa_earned: r.totalNexaEarned,
         created_at: r.createdAt,
@@ -164,13 +175,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const minConfs = computeMinConfirmations(
+    body.min_confirmations ?? body.minConfirmations ?? 0,
+    priceNexa,
+    snapshot.market.priceUsd
+  );
+
   const title = String(body.title ?? "").trim().slice(0, 80) || slug;
   const description =
     String(body.description ?? "").trim().slice(0, 240) ||
     "Pay-per-call x402 endpoint powered by NexaRail.";
   const category = String(body.category ?? "api").trim().toLowerCase().slice(0, 24) || "api";
 
-  // Verify anti-spam listing fee (100 NEXA or prepaid session credit)
+  // Verify anti-spam listing fee (dynamic USD or prepaid session credit)
   const verification = await verifyNexa402Payment(req, "/api/v1/bazaar", {
     spotPriceUsd: snapshot.market.priceUsd,
   });
@@ -186,6 +203,7 @@ export async function POST(req: NextRequest) {
     httpMethod: "GET",
     merchantAddress: merchantAddr,
     priceNexa: Number(priceNexa.toFixed(2)),
+    minConfirmations: minConfs,
     category,
     listingTxid: verification.receipt.txid,
   });
@@ -213,6 +231,7 @@ export async function POST(req: NextRequest) {
         proxy_url: `${base}/p/${slug}`,
         merchant_address: merchantAddr,
         price_nexa: Number(priceNexa.toFixed(2)),
+        min_confirmations: minConfs,
         seller_revenue_share: "100% direct on-chain",
       },
       payment_receipt: verification.receipt,

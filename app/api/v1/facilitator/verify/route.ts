@@ -44,10 +44,16 @@ export async function POST(req: NextRequest) {
         ? Math.round(Number(body.minAmountNexa) * 100)
         : 10_000;
 
+  const minConfirmations = Math.min(
+    6,
+    Math.max(0, Math.round(Number(body.minConfirmations ?? body.min_confirmations ?? 0) || 0))
+  );
+
   const result = await verifyAndOptionallySettle({
     txid,
     payTo,
     minAmountSatoshis: minSats,
+    minConfirmations,
     consume: false,
     resourceSlug: typeof body.resource === "string" ? body.resource.slice(0, 64) : null,
   });

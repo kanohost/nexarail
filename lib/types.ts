@@ -254,6 +254,7 @@ export interface BazaarRouteRecord {
   httpMethod: string;
   merchantAddress: string;
   priceNexa: number;
+  minConfirmations: number;
   category: string;
   listingTxid: string;
   callsCount: number;
