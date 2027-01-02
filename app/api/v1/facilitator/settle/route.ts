@@ -70,6 +70,9 @@ export async function POST(req: NextRequest) {
           : 402;
 
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
+  if (result.error === "insufficient_confirmations") {
+    headers["Retry-After"] = String(result.retryAfterSeconds ?? 30);
+  }
   if (result.valid) {
     const net =
       process.env.NEXA_NETWORK?.trim().toLowerCase() === "testnet"

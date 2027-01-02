@@ -68,8 +68,13 @@ export async function POST(req: NextRequest) {
           ? 503
           : 402;
 
+  const headers: Record<string, string> = { "Cache-Control": "no-store" };
+  if (result.error === "insufficient_confirmations") {
+    headers["Retry-After"] = String(result.retryAfterSeconds ?? 30);
+  }
+
   return NextResponse.json(
     { service: "NexaRail x402 Facilitator", x402Version: 2, ...result },
-    { status, headers: { "Cache-Control": "no-store" } }
+    { status, headers }
   );
 }

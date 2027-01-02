@@ -88,7 +88,8 @@ export async function GET(
   const buildSeller402 = (
     error = "payment_required",
     message?: string,
-    extra: Record<string, unknown> = {}
+    extra: Record<string, unknown> = {},
+    extraHeaders: Record<string, string> = {}
   ) =>
     NextResponse.json(
       {
@@ -102,6 +103,7 @@ export async function GET(
         recipient_address: route.merchantAddress,
         amount_nexa: String(route.priceNexa),
         confirmations_required: reqConf,
+        requiredConfirmations: reqConf,
         accepts: x402Req.accepts,
         resource: x402Req.resource,
         ...extra,
@@ -117,6 +119,7 @@ export async function GET(
           "X-Payment-Confirmations-Required": String(reqConf),
           "X-NexaRail-Proxy-Slug": route.slug,
           "WWW-Authenticate": `Nexa402 realm="NexaRail-Bazaar:${route.slug}", chain="nexa", network="${net}", recipient="${route.merchantAddress}", amount="${route.priceNexa}", confirmations="${reqConf}", x402Version="2"`,
+          ...extraHeaders,
         },
       }
     );
@@ -155,10 +158,21 @@ export async function GET(
         { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
-    return buildSeller402(check.error || "payment_required", check.reason, {
-      confirmations: check.confirmations,
-      required_confirmations: reqConf,
-    });
+    const awaitingConf = check.error === "insufficient_confirmations";
+    return buildSeller402(
+      check.error || "payment_required",
+      check.reason,
+      {
+        confirmations: check.confirmations,
+        currentConfirmations: check.confirmations,
+        required_confirmations: reqConf,
+        requiredConfirmations: reqConf,
+        ...(awaitingConf
+          ? { doNotRepay: true, retryWithSameTxId: true, retryAfterSeconds: 30 }
+          : {}),
+      },
+      awaitingConf ? { "Retry-After": "30" } : {}
+    );
   }
 
   // Re-validate upstream URL (SSRF-safe) and forward non-pinned query params

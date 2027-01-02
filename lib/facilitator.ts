@@ -114,7 +114,11 @@ export interface FacilitatorVerifyOutput {
   requiredSatoshis: number;
   requiredNexa: number;
   confirmations: number;
+  currentConfirmations: number;
   requiredConfirmations: number;
+  doNotRepay?: boolean;
+  retryWithSameTxId?: boolean;
+  retryAfterSeconds?: number;
   mempool0Conf: boolean;
   verifiedVia: string;
   verificationMs: number;
@@ -155,6 +159,7 @@ export async function verifyAndOptionallySettle(
     requiredSatoshis: reqSats,
     requiredNexa: reqNexa,
     confirmations: 0,
+    currentConfirmations: 0,
     requiredConfirmations: reqConf,
     mempool0Conf: false,
     verifiedVia: "none",
@@ -284,6 +289,7 @@ export async function verifyAndOptionallySettle(
         paidSatoshis: paidSatsNum,
         paidNexa,
         confirmations,
+        currentConfirmations: confirmations,
         mempool0Conf: confirmations === 0,
         verifiedVia: rostrumServer,
       }
@@ -300,8 +306,12 @@ export async function verifyAndOptionallySettle(
         paidSatoshis: paidSatsNum,
         paidNexa,
         confirmations,
+        currentConfirmations: confirmations,
         mempool0Conf: confirmations === 0,
         verifiedVia: rostrumServer,
+        doNotRepay: true,
+        retryWithSameTxId: true,
+        retryAfterSeconds: 30,
       }
     );
   }
@@ -319,6 +329,7 @@ export async function verifyAndOptionallySettle(
         paidSatoshis: paidSatsNum,
         paidNexa,
         confirmations,
+        currentConfirmations: confirmations,
         mempool0Conf: confirmations === 0,
         verifiedVia: rostrumServer,
       }
@@ -348,6 +359,7 @@ export async function verifyAndOptionallySettle(
           paidSatoshis: paidSatsNum,
           paidNexa,
           confirmations,
+          currentConfirmations: confirmations,
           mempool0Conf: confirmations === 0,
           verifiedVia: rostrumServer,
         }
@@ -368,6 +380,7 @@ export async function verifyAndOptionallySettle(
     requiredSatoshis: reqSats,
     requiredNexa: reqNexa,
     confirmations,
+    currentConfirmations: confirmations,
     requiredConfirmations: reqConf,
     mempool0Conf: confirmations === 0,
     verifiedVia: rostrumServer,

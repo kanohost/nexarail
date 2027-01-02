@@ -835,7 +835,7 @@ function jsonRes(body, status = 200, extra = {}) {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Payment-TxId, PAYMENT-SIGNATURE, X-PAYMENT, X-NexaRail-Session, Authorization",
-      "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Payment-Protocol, X-Payment-Mode, X-Payment-Chain, X-Payment-Network, X-Payment-Recipient, X-Payment-Amount-Nexa, X-Payment-Amount-Usd, X-Payment-Pricing-Mode, X-Payment-Verified, X-Payment-Confirmations, X-Session-Credits-Remaining, X-Session-Expires-At, X-Cache-Age-Seconds, WWW-Authenticate",
+      "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-Payment-Protocol, X-Payment-Mode, X-Payment-Chain, X-Payment-Network, X-Payment-Recipient, X-Payment-Amount-Nexa, X-Payment-Amount-Usd, X-Payment-Pricing-Mode, X-Payment-Verified, X-Payment-Confirmations, X-Payment-Confirmations-Required, X-Session-Credits-Remaining, X-Session-Expires-At, X-Cache-Age-Seconds, Retry-After, WWW-Authenticate",
       ...extra,
     },
   });
@@ -1037,7 +1037,7 @@ async function verifyFacilitator(env, { txid, payTo, minSats, minConfirmations =
     valid: false, isValid: false, settled: false, alreadySettled: false,
     error, reason, txid: txNorm, txidem: null, payTo: payToCanon,
     paidSatoshis: 0, paidNexa: 0, requiredSatoshis: reqSats, requiredNexa: reqNexa,
-    confirmations: 0, requiredConfirmations: reqConf, mempool0Conf: false, verifiedVia: "none",
+    confirmations: 0, currentConfirmations: 0, requiredConfirmations: reqConf, mempool0Conf: false, verifiedVia: "none",
     verificationMs: Number((performance.now() - t0).toFixed(2)), verifiedAt: nowIso, ...extra,
   });
 
@@ -1070,20 +1070,21 @@ async function verifyFacilitator(env, { txid, payTo, minSats, minConfirmations =
 
   if (paidSats < reqSats) {
     return fail("insufficient_payment", paidSats === 0 ? "Transaction does not pay " + payToCanon : "Paid " + paidNexa + " NEXA to " + payToCanon + ", required " + reqNexa + " NEXA.", {
-      txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+      txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, currentConfirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
     });
   }
 
   if (confs < reqConf) {
     return fail("insufficient_confirmations", "Transaction has " + confs + " confirmation(s), but " + reqConf + " confirmation(s) required for this payment tier. Retry with the same txid once confirmed.", {
-      txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+      txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, currentConfirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+      doNotRepay: true, retryWithSameTxId: true, retryAfterSeconds: 30,
     });
   }
 
   const ex2 = ex1 || await env.DB.prepare("SELECT txid FROM facilitator_verifications WHERE recipient_address = ? AND (txid = ? OR txidem = ?) LIMIT 1").bind(dbRecip, cid, cidem || cid).first();
   if (ex2 && consume) {
     return fail("already_settled", "Replay rejected: transaction already settled for this payTo recipient.", {
-      alreadySettled: true, txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
+      alreadySettled: true, txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, currentConfirmations: confs, mempool0Conf: confs === 0, verifiedVia: server,
     });
   }
 
@@ -1091,7 +1092,7 @@ async function verifyFacilitator(env, { txid, payTo, minSats, minConfirmations =
   if (consume) {
     const ins = await env.DB.prepare("INSERT OR IGNORE INTO facilitator_verifications (txid, txidem, recipient_address, paid_satoshis, paid_nexa, confirmations, verified_via, resource_slug, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(cid, cidem, dbRecip, paidSats, paidNexa, confs, server, resourceSlug || null, new Date().toISOString()).run();
     if ((ins.meta?.changes ?? 0) === 0) {
-      return fail("already_settled", "Replay rejected: concurrently settled.", { alreadySettled: true, txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, mempool0Conf: confs === 0, verifiedVia: server });
+      return fail("already_settled", "Replay rejected: concurrently settled.", { alreadySettled: true, txid: cid, txidem: cidem, paidSatoshis: paidSats, paidNexa, confirmations: confs, currentConfirmations: confs, mempool0Conf: confs === 0, verifiedVia: server });
     }
     didSettle = true;
   }
@@ -1100,7 +1101,7 @@ async function verifyFacilitator(env, { txid, payTo, minSats, minConfirmations =
     valid: true, isValid: true, settled: didSettle, alreadySettled: Boolean(ex2),
     txid: cid, txidem: cidem, payTo: payToCanon,
     paidSatoshis: paidSats, paidNexa, requiredSatoshis: reqSats, requiredNexa: reqNexa,
-    confirmations: confs, requiredConfirmations: reqConf, mempool0Conf: confs === 0, verifiedVia: server,
+    confirmations: confs, currentConfirmations: confs, requiredConfirmations: reqConf, mempool0Conf: confs === 0, verifiedVia: server,
     verificationMs: Number((performance.now() - t0).toFixed(2)), verifiedAt: new Date().toISOString(),
   };
 }
@@ -1290,6 +1291,9 @@ const worker = {
       const res = await verifyFacilitator(env, { txid, payTo, minSats, minConfirmations, consume, resourceSlug: typeof body?.resource === "string" ? body.resource.slice(0, 64) : null });
       const st = res.valid ? 200 : res.error === "already_settled" ? 409 : (res.error === "invalid_txid_format" || res.error === "invalid_pay_to") ? 400 : res.error === "rostrum_unavailable" ? 503 : 402;
       const extraHdrs = { "Cache-Control": "no-store", "X-RateLimit-Limit": String(rl.limit), "X-RateLimit-Remaining": String(rl.remaining) };
+      if (res.error === "insufficient_confirmations") {
+        extraHdrs["Retry-After"] = String(res.retryAfterSeconds ?? 30);
+      }
       if (res.valid && consume) {
         const net = env.NEXA_NETWORK === "testnet" ? "testnet" : "mainnet";
         extraHdrs["PAYMENT-RESPONSE"] = b64Json({ success: true, x402Version: 2, network: "nexa:" + net, transaction: res.txid, payTo: res.payTo, confirmations: res.confirmations, mode: minConfirmations > 0 ? "facilitator_confirmed" : "facilitator_0conf" });
@@ -1389,15 +1393,16 @@ const worker = {
         accepts: [{ scheme: "exact", network: "nexa:" + net, asset: "NEXA", amount: String(reqSats), payTo: route.merchant_address, maxTimeoutSeconds: reqConf > 0 ? 900 : 300, extra: { decimals: 2, amountNexa: String(route.price_nexa), confirmationsRequired: reqConf, sellerTitle: route.title, bazaarSlug: route.slug } }],
       };
       const confNote = reqConf > 0 ? (reqConf + " confirmation(s) required") : "0-conf accepted";
-      const seller402 = (err = "payment_required", msg, extra = {}) => jsonRes({
+      const seller402 = (err = "payment_required", msg, extra = {}, extraHdrs = {}) => jsonRes({
         x402Version: 2, error: err,
         message: msg || ("Send at least " + route.price_nexa + " NEXA directly to seller " + route.merchant_address + " and retry /p/" + route.slug + " with X-Payment-TxId or PAYMENT-SIGNATURE (" + confNote + ")."),
-        bazaar_slug: route.slug, title: route.title, recipient_address: route.merchant_address, amount_nexa: String(route.price_nexa), confirmations_required: reqConf, accepts: x402Req.accepts, resource: x402Req.resource, ...extra,
+        bazaar_slug: route.slug, title: route.title, recipient_address: route.merchant_address, amount_nexa: String(route.price_nexa), confirmations_required: reqConf, requiredConfirmations: reqConf, accepts: x402Req.accepts, resource: x402Req.resource, ...extra,
       }, 402, {
         "Cache-Control": "no-store", "PAYMENT-REQUIRED": b64Json(x402Req),
         "X-Payment-Protocol": reqConf > 0 ? "x402-nexa-confirmed" : "x402-nexa-0conf", "X-Payment-Recipient": String(route.merchant_address),
         "X-Payment-Amount-Nexa": String(route.price_nexa), "X-Payment-Confirmations-Required": String(reqConf), "X-NexaRail-Proxy-Slug": String(route.slug),
         "WWW-Authenticate": 'Nexa402 realm="NexaRail-Bazaar:' + route.slug + '", chain="nexa", network="' + net + '", recipient="' + route.merchant_address + '", amount="' + route.price_nexa + '", confirmations="' + reqConf + '", x402Version="2"',
+        ...extraHdrs,
       });
       const rawCred = request.headers.get("x-payment-txid")?.trim() || request.headers.get("payment-signature")?.trim() || request.headers.get("x-payment")?.trim() || "";
       if (!rawCred) return seller402();
@@ -1408,7 +1413,24 @@ const worker = {
       if (!chk.valid) {
         if (chk.error === "already_settled") return jsonRes({ error: "txid_already_used", message: chk.reason, txid: chk.txid }, 409, { "Cache-Control": "no-store" });
         if (chk.error === "invalid_txid_format") return jsonRes({ error: chk.error, message: chk.reason }, 400, { "Cache-Control": "no-store" });
-        return seller402(chk.error, chk.reason, { confirmations: chk.confirmations, required_confirmations: reqConf });
+        if (chk.error === "insufficient_confirmations") {
+          const retrySec = chk.retryAfterSeconds ?? 30;
+          return seller402(
+            chk.error,
+            chk.reason,
+            {
+              confirmations: chk.confirmations,
+              currentConfirmations: chk.confirmations,
+              required_confirmations: reqConf,
+              requiredConfirmations: reqConf,
+              doNotRepay: true,
+              retryWithSameTxId: true,
+              retryAfterSeconds: retrySec,
+            },
+            { "Retry-After": String(retrySec) }
+          );
+        }
+        return seller402(chk.error, chk.reason, { confirmations: chk.confirmations, currentConfirmations: chk.confirmations, required_confirmations: reqConf, requiredConfirmations: reqConf });
       }
       const uc = validateHookUrl(route.target_url, url.hostname);
       if (!uc.ok) return jsonRes({ error: "upstream_blocked", message: uc.error }, 502, { "Cache-Control": "no-store" });
